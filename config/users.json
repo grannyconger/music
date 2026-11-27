@@ -1,6 +1,6 @@
 {
   "_help": "Everyone who has (or will have) a page. status: live = built and published; pending = shown on the picker as Coming soon, nothing built. name is shown publicly.",
-  "chat_url": "",
+  "chat_url": "https://music-chat.www-bweaver.workers.dev",
   "people": [
     {
       "id": "brian",

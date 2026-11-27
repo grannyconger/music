@@ -132,6 +132,7 @@ export default {
       await env.USAGE.put(key, String(used), { expirationTtl: 3 * 86400 });
     }
 
+    if (!env.ANTHROPIC_API_KEY) return reply({ error: "The chat isn't set up yet (the site owner needs to add the API key).", code: "setup" }, 503, headers);
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
     try {
       const response = await client.beta.messages.create({
