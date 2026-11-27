@@ -1675,10 +1675,201 @@ V.friends = ([fid]) => {
       <span class="club-who">${c.who.map(([n, h, sh], j) => `<span class="${j % 2 ? 'alt' : ''}">${esc(n)} ${pc(sh)} <small>(${fmtH(h * 3600)})</small></span>`).join('')}</span></div></li>`).join('')}</ol></section>` : ''}`;
   view().querySelectorAll('[data-to]').forEach(a => a.onclick = e => { e.preventDefault(); jumpTo(a.dataset.to); });
 };
+// ---------------- Ask: chat with Claude about your own listening
+// The Worker (worker/src/index.js) holds the API key and calls Claude. Claude asks for facts through tools;
+// the tools below run here, against this person's data with their filters applied, so only the answers leave
+// the device. Each answer is small (lists of at most 50).
+const CHAT = { messages: null, busy: false, remaining: null };
+const chatKey = () => store.key('chat');
+function chatLoad() { if (CHAT.messages) return; try { CHAT.messages = JSON.parse(sessionStorage.getItem(chatKey())) || []; } catch (e) { CHAT.messages = []; } }
+function chatSave() { try { sessionStorage.setItem(chatKey(), JSON.stringify(CHAT.messages)); } catch (e) { /* storage full or blocked: keep in memory */ } }
+const hrs1 = s => Math.round(s / 360) / 10;
+const dstr = t => isFinite(t) ? dateOf(t).toISOString().slice(0, 10) : null;
+const songOut = t => ({ song: D.lib.tracks[t][0], artist: D.lib.artists[D.lib.tracks[t][1]] });
+function findArtist(name) {
+  const q = fold(name), A = D.lib.artists, st = allTime();
+  let hits = []; A.forEach((n, i) => { if (fold(n) === q) hits.push(i); });
+  if (!hits.length) A.forEach((n, i) => { if (fold(n).includes(q) || q.includes(fold(n)) && fold(n).length > 3) hits.push(i); });
+  return hits.sort((x, y) => st.artists.secs[y] - st.artists.secs[x]);
+}
+function findSong(title, artist) {
+  const q = fold(title), qa = artist ? fold(artist) : null, T = D.lib.tracks, st = allTime(); let hits = [];
+  const ok = (i, exact) => (exact ? fold(T[i][0]) === q : fold(T[i][0]).includes(q)) && (!qa || fold(D.lib.artists[T[i][1]]).includes(qa));
+  T.forEach((_, i) => { if (ok(i, true)) hits.push(i); }); if (!hits.length) T.forEach((_, i) => { if (ok(i, false)) hits.push(i); });
+  return hits.sort((x, y) => st.tracks.secs[y] - st.tracks.secs[x]);
+}
+function monthScope(year, month) { const a = active(), s = new Uint8Array(P.n); for (let p = 0; p < P.n; p++) s[p] = a[p] && P.year[p] === year && P.mon[p] === month - 1 ? 1 : 0; return s; }
+const CHAT_TOOLS = {
+  overview() {
+    const st = allTime(), T = st.totals;
+    return { name: PERSON.name, from: dstr(P.t[0]), to: dstr(lastT()), music_hours: hrs1(T.music), podcast_hours: hrs1(T.pod), audiobook_hours: hrs1(T.book), plays: T.plays, days_with_listening: T.days,
+      years: P.years.map(y => ({ year: y, music_hours: hrs1(itemStats(y).totals.music) })),
+      top_artists: topN(st.artists.secs, 10).map(a => ({ artist: D.lib.artists[a], hours: hrs1(st.artists.secs[a]) })),
+      top_songs: topN(st.tracks.plays, 10).map(t => ({ ...songOut(t), plays: st.tracks.plays[t] })),
+      filters_on: F.personal ? D.meta.rules.filter(r => F.rules[r.id]).map(r => r.label) : [] };
+  },
+  top_items({ kind, year, month, by, limit }) {
+    limit = Math.max(1, Math.min(50, limit || 10));
+    let S;
+    if (year && month) {
+      const sc = monthScope(year, month), m = new Map(), key = { songs: p => P.i[p], artists: p => P.artist[p], albums: p => P.album[p], podcasts: p => P.show[p] }[kind], k = kind === 'podcasts' ? 1 : 0;
+      for (let p = 0; p < P.n; p++) { if (!sc[p] || P.k[p] !== k) continue; const j = key(p); const o = m.get(j) || [0, 0]; o[0] += P.s[p]; if (P.s[p] >= 30) o[1]++; m.set(j, o); }
+      S = [...m].sort((x, y) => by === 'plays' ? y[1][1] - x[1][1] : y[1][0] - x[1][0]).slice(0, limit).map(([j, o]) => ({ j, secs: o[0], plays: o[1] }));
+    } else {
+      const st = itemStats(year ? String(year) : 'all'), o = { songs: st.tracks, artists: st.artists, albums: st.albums, podcasts: st.shows }[kind];
+      S = topN(by === 'plays' ? o.plays : o.secs, limit).map(j => ({ j, secs: o.secs[j], plays: o.plays[j] }));
+    }
+    const L = D.lib, label = j => kind === 'songs' ? songOut(j) : kind === 'artists' ? { artist: L.artists[j] } : kind === 'albums' ? { album: L.albums[j][0], artist: L.artists[L.albums[j][1]] } : { podcast: L.shows[j] };
+    return { kind, period: year ? (month ? `${MONTH[month - 1]} ${year}` : String(year)) : 'all time', items: S.map(x => ({ ...label(x.j), hours: hrs1(x.secs), plays: x.plays })) };
+  },
+  artist({ name }) {
+    const hits = findArtist(name); if (!hits.length) return { error: `No artist matching "${name}" in this history.` };
+    const a = hits[0], st = allTime(), byYear = new Map(), songs = new Map(); let first = Infinity, last = -Infinity; const act = active();
+    for (let p = 0; p < P.n; p++) { if (!act[p] || P.k[p] !== 0 || P.artist[p] !== a) continue; const y = P.year[p]; const o = byYear.get(y) || [0, 0]; o[0] += P.s[p]; if (P.s[p] >= 30) o[1]++; byYear.set(y, o); songs.set(P.i[p], (songs.get(P.i[p]) || 0) + (P.s[p] >= 30 ? 1 : 0)); if (P.t[p] < first) first = P.t[p]; if (P.t[p] > last) last = P.t[p]; }
+    const rank = topN(st.artists.secs, 100000).indexOf(a) + 1;
+    return { artist: D.lib.artists[a], all_time_rank: rank || null, hours: hrs1(st.artists.secs[a]), plays: st.artists.plays[a], first_play: dstr(first), last_play: dstr(last),
+      by_year: [...byYear].sort((x, y) => x[0] - y[0]).map(([y, o]) => ({ year: y, hours: hrs1(o[0]), plays: o[1] })),
+      top_songs: [...songs].sort((x, y) => y[1] - x[1]).slice(0, 10).map(([t, n]) => ({ song: D.lib.tracks[t][0], plays: n })),
+      eras_led: erasData().filter(e => e.lead.includes(a)).map(e => ({ era: eraName(e), dates: eraRange(e) })),
+      other_matches: hits.slice(1, 4).map(i => D.lib.artists[i]) };
+  },
+  song({ title, artist }) {
+    const hits = findSong(title, artist); if (!hits.length) return { error: `No song matching "${title}" in this history.` };
+    const t = hits[0], S = trackStatsAll(), days = new Map(); let first = Infinity; const act = active();
+    for (let p = 0; p < P.n; p++) { if (!act[p] || P.k[p] !== 0 || P.i[p] !== t || P.s[p] < 30) continue; days.set(P.day[p], (days.get(P.day[p]) || 0) + 1); if (P.t[p] < first) first = P.t[p]; }
+    const big = [...days].sort((x, y) => y[1] - x[1])[0];
+    return { ...songOut(t), plays: S.plays[t], first_play: dstr(first), last_play: dstr(S.last[t]), peak_year: S.peakYear[t] || null,
+      by_year: P.years.map(y => ({ year: y, plays: S.yr.get(t * 100 + y - 2000) || 0 })).filter(x => x.plays),
+      biggest_day: big ? { date: fmtDay(big[0]), plays: big[1] } : null, played_to_the_end: S.started[t] ? Math.round(100 * S.done[t] / S.started[t]) + '%' : null,
+      other_matches: hits.slice(1, 4).map(i => songOut(i)) };
+  },
+  search({ query }) {
+    const q = fold(query), st = allTime();
+    const artists = []; D.lib.artists.forEach((n, i) => { if (fold(n).includes(q) && st.artists.secs[i] > 0) artists.push(i); });
+    const songs = []; D.lib.tracks.forEach((t, i) => { if (fold(t[0]).includes(q) && st.tracks.secs[i] > 0) songs.push(i); });
+    return { artists: artists.sort((x, y) => st.artists.secs[y] - st.artists.secs[x]).slice(0, 15).map(a => ({ artist: D.lib.artists[a], hours: hrs1(st.artists.secs[a]) })),
+      songs: songs.sort((x, y) => st.tracks.plays[y] - st.tracks.plays[x]).slice(0, 15).map(t => ({ ...songOut(t), plays: st.tracks.plays[t] })) };
+  },
+  day({ date }) {
+    const d = Math.floor(Date.parse(date + 'T00:00:00Z') / 864e5); if (!isFinite(d)) return { error: 'Use a date like 2021-07-04.' };
+    const act = active(), rows = (P.byDay.get(d) || []).filter(p => act[p] && P.s[p] >= 30);
+    return { date, plays: rows.length, hours: hrs1(rows.reduce((s, p) => s + P.s[p], 0)), list: rows.slice(0, 150).map(p => { const pl = playLabel(p); return { time: fmtTime(P.t[p]), title: pl.title, by: pl.sub }; }), truncated: rows.length > 150 };
+  },
+  habits({ year }) {
+    const sc = scope(year ? String(year) : 'all'), hour = new Float64Array(24), dow = new Float64Array(7), mon = new Float64Array(12);
+    for (let p = 0; p < P.n; p++) { if (!sc[p]) continue; hour[P.hour[p]] += P.s[p]; dow[P.dow[p]] += P.s[p]; mon[P.mon[p]] += P.s[p]; }
+    return { period: year ? String(year) : 'all time', hours_by_hour_of_day: Array.from(hour, (v, h) => ({ hour: hourLabel(h), hours: hrs1(v) })), hours_by_weekday: Array.from(dow, (v, i) => ({ day: DOW[i], hours: hrs1(v) })), hours_by_month: Array.from(mon, (v, i) => ({ month: MON[i], hours: hrs1(v) })) };
+  },
+  eras() {
+    return { eras: erasData().map(e => ({ era: eraName(e), dates: eraRange(e), hours: hrs1(e.secs), top_artists: e.artists.slice(0, 5).map(([a, x]) => ({ artist: D.lib.artists[a], hours: hrs1(x) })), defining_songs: e.songs.slice(0, 5).map(o => ({ ...songOut(o.t), plays: o.n })) })) };
+  },
+  binges({ school_year }) {
+    const seasons = bingeData();
+    if (school_year) return { school_year: syLabel(school_year), seasons: seasons.filter(x => Math.floor(x.k / 4) === school_year).map(x => ({ season: seasonLabel(x.k), binges: x.songs.slice(0, 5).map(o => ({ ...songOut(o.t), plays_that_season: o.n, share_of_all_its_plays: Math.round(o.share * 100) + '%' })) })) };
+    const all = []; seasons.forEach(x => x.songs.slice(0, 3).forEach(o => all.push({ ...songOut(o.t), season: seasonLabel(x.k), plays_that_season: o.n, score: o.score })));
+    return { biggest_binges: all.sort((a, b) => b.score - a.score).slice(0, 15).map(({ score, ...r }) => r) };
+  },
+  async friends({ friend }) {
+    await loadSocial(); const me = SOCIAL.people.find(p => p.id === PERSON.id), others = SOCIAL.people.filter(p => p.id !== PERSON.id);
+    if (!me || !others.length) return { error: 'No friends have joined the site yet.' };
+    const pick = friend ? others.filter(o => fold(o.name) === fold(friend)) : others; if (!pick.length) return { error: `No friend named ${friend}. Friends: ${others.map(o => o.name).join(', ')}.` };
+    return { friends: pick.map(fr => { const P2 = pairStats(me, fr); return { friend: fr.name, history: `${fr.from} to ${fr.to}`, music_hours: Math.round(fr.hours), taste_match: Math.round(P2.match * 100) + '%', shared_artists: P2.shared.length,
+      top_shared_artists: P2.shared.slice(0, 8).map(x => ({ artist: x.a[0], your_hours: x.a[1], their_hours: x.b[1] })), top_shared_songs: P2.songs.slice(0, 6).map(x => ({ song: x.a[0], artist: x.a[1], your_plays: x.a[3], their_plays: x.b[3] })),
+      their_top_artists: fr.artists.slice(0, 8).map(a => a[0]), their_last_30_days: fr.recent.tracks.slice(0, 5).map(t => ({ song: t[0], artist: t[1] })),
+      you_found_first: P2.meFirst.slice(0, 5).map(x => x.a[0]), they_found_first: P2.frFirst.slice(0, 5).map(x => x.a[0]) }; }) };
+  },
+};
+const TOOL_STATUS = { overview: 'Reading your big picture', top_items: 'Counting your top plays', artist: 'Looking up an artist', song: 'Looking up a song', search: 'Searching your library', day: 'Opening that day', habits: 'Checking when you listen', eras: 'Reading your eras', binges: 'Finding your binges', friends: 'Comparing with friends' };
+async function runTool(b) {
+  const fn = CHAT_TOOLS[b.name];
+  if (!fn || !b.input || typeof b.input !== 'object') return { type: 'tool_result', tool_use_id: b.id, content: 'Unknown tool or bad input.', is_error: true };
+  try { let out = JSON.stringify(await fn(b.input)); if (out.length > 24000) out = out.slice(0, 24000) + ' …(cut short)'; return { type: 'tool_result', tool_use_id: b.id, content: out }; }
+  catch (e) { console.error(e); return { type: 'tool_result', tool_use_id: b.id, content: 'That lookup failed: ' + e.message, is_error: true }; }
+}
+/** Small, safe markdown: paragraphs, - lists, 1. lists, **bold**, *italic*. Everything is escaped first. */
+function chatMd(text) {
+  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  return text.trim().split(/\n{2,}/).map(block => {
+    const lines = block.split('\n');
+    if (lines.every(l => /^\s*[-•]\s+/.test(l))) return `<ul>${lines.map(l => `<li>${inline(l.replace(/^\s*[-•]\s+/, ''))}</li>`).join('')}</ul>`;
+    if (lines.every(l => /^\s*\d+[.)]\s+/.test(l))) return `<ol>${lines.map(l => `<li>${inline(l.replace(/^\s*\d+[.)]\s+/, ''))}</li>`).join('')}</ol>`;
+    return `<p>${lines.map(inline).join('<br>')}</p>`;
+  }).join('');
+}
+function chatRender() {
+  const box = $('#chatLog'); if (!box) return;
+  const turns = []; let cur = null;
+  for (const m of CHAT.messages) {
+    if ((m.role === 'user' || m.role === 'user-unsent') && typeof m.content === 'string') { cur = { q: m.content, a: [] }; turns.push(cur); }
+    else if (m.role === 'assistant' && cur) { for (const b of m.content || []) { if (b.type === 'text' && b.text.trim()) cur.a.push(b.text); } }
+    else if (m.role === 'note' && cur) { cur.a.push('\u0000' + m.text); }
+  }
+  box.innerHTML = turns.map(t => `<li><p class="chat-q">${esc(t.q)}</p><div class="chat-a">${t.a.map(x => x[0] === '\u0000' ? `<p class="chat-err">${esc(x.slice(1))}</p>` : chatMd(x)).join('')}</div></li>`).join('');
+}
+function chatStatus(text) { const s = $('#chatStatus'); if (s) { s.textContent = text || ''; s.hidden = !text; } }
+async function chatSend(question) {
+  if (CHAT.busy || !question.trim()) return;
+  const url = window.CHAT_URL; if (!url) return;
+  CHAT.busy = true; $('#chatGo').disabled = true;
+  const proof = await Lock.chatProof(PERSON.id);
+  CHAT.messages.push({ role: 'user', content: question.trim().slice(0, 2000) }); chatSave(); chatRender(); chatStatus('Thinking');
+  const apiMessages = () => CHAT.messages.filter(m => m.role === 'user' || m.role === 'assistant');
+  try {
+    for (let round = 0; round < 10; round++) {
+      let r, j;
+      try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: PERSON.id, name: PERSON.name, proof, messages: apiMessages() }) }); j = await r.json().catch(() => ({})); }
+      catch (e) { throw new Error('Couldn\'t reach the chat. Check your connection and try again.'); }
+      if (!r.ok) throw Object.assign(new Error(j.error || `The chat had a problem (${r.status}).`), { code: j.code });
+      if (j.remaining != null) CHAT.remaining = j.remaining;
+      CHAT.messages.push({ role: 'assistant', content: j.content }); chatSave(); chatRender();
+      if (j.stop_reason === 'refusal') { CHAT.messages.push({ role: 'note', text: 'Claude couldn\'t answer that one. Try asking another way.' }); break; }
+      if (j.stop_reason !== 'tool_use') break;
+      const uses = j.content.filter(b => b.type === 'tool_use');
+      chatStatus(TOOL_STATUS[uses[0] && uses[0].name] || 'Looking it up');
+      CHAT.messages.push({ role: 'user', content: await Promise.all(uses.map(runTool)) });
+      if (round === 9) throw new Error('That took too many lookups. Try a narrower question.');
+    }
+  } catch (e) {
+    // drop the unanswered question's half-finished turn so the conversation stays valid to resend
+    while (CHAT.messages.length && !(CHAT.messages[CHAT.messages.length - 1].role === 'user' && typeof CHAT.messages[CHAT.messages.length - 1].content === 'string')) CHAT.messages.pop();
+    CHAT.messages.push({ role: 'note', text: e.message });
+    if (e.code === 'long') { CHAT.messages = [CHAT.messages[CHAT.messages.length - 1]]; }
+  }
+  // a note after an unanswered question: keep the history valid by removing that question from what's sent next time
+  const last = CHAT.messages.filter(m => m.role === 'user' || m.role === 'assistant').pop();
+  if (last && last.role === 'user' && typeof last.content === 'string') { const i = CHAT.messages.lastIndexOf(last); CHAT.messages[i] = { role: 'user-unsent', content: last.content }; }
+  chatSave(); chatStatus(''); CHAT.busy = false; chatRender(); chatFoot();
+  const go = $('#chatGo'); if (go) go.disabled = false;
+}
+function chatFoot() { const f = $('#chatLeft'); if (f) f.textContent = CHAT.remaining != null ? `${CHAT.remaining} questions left today.` : ''; }
+V.ask = () => {
+  chatLoad();
+  if (!window.CHAT_URL) { view().innerHTML = `<section class="page-intro"><h1>Ask</h1><p>Chat about your listening is being set up. Check back soon.</p></section>`; return; }
+  const ideas = ['What was my song of the summer in 2021?', 'Which artist have I loved the longest?', 'When in the day do I listen the most?', 'Which of my friends has the closest taste to mine?', 'What was I playing on New Year\'s Eve 2019?'];
+  view().innerHTML = `<section class="page-intro"><h1>Ask</h1><p>Ask anything about your listening. Claude looks the answer up in your history.</p></section>
+    <section class="chat">
+      <ol class="chat-log" id="chatLog" aria-live="polite"></ol>
+      <p class="chat-status" id="chatStatus" role="status" hidden></p>
+      <form class="chat-form" id="chatForm">
+        <label class="sr-only" for="chatIn">Your question</label>
+        <textarea id="chatIn" rows="2" maxlength="2000" placeholder="Ask about your songs, artists, years or friends" enterkeyhint="send"></textarea>
+        <button class="btn" id="chatGo" type="submit">Ask</button>
+      </form>
+      <div class="chat-ideas"><span>Try:</span>${ideas.map(q => `<button type="button" class="btn ghost" data-idea="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+      <p class="chat-note">Your questions, and the facts from your history needed to answer them, are sent to Claude by Anthropic. Friends' data is summaries only. <span id="chatLeft"></span> <button type="button" class="btn ghost" id="chatNew">Start over</button></p>
+    </section>`;
+  chatRender(); chatFoot();
+  const inp = $('#chatIn');
+  $('#chatForm').onsubmit = e => { e.preventDefault(); const q = inp.value; inp.value = ''; chatSend(q); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatForm').requestSubmit(); } });
+  view().querySelectorAll('[data-idea]').forEach(b => b.onclick = () => { inp.value = b.dataset.idea; inp.focus(); });
+  $('#chatNew').onclick = () => { CHAT.messages = []; chatSave(); chatRender(); };
+  if (CHAT.busy) { $('#chatGo').disabled = true; chatStatus('Thinking'); }
+};
 V.notfound = () => { view().innerHTML = '<section class="page-intro"><h1>This page does not exist</h1><p><a href="#/">Go to your story</a></p></section>'; };
 
 // ================================================================ chrome: router, player, search, filters
-const NAV = [['story', 'Story'], ['eras', 'Eras'], ['rediscover', 'Rediscover'], ['binges', 'Binges'], ['connections', 'Connections'], ['explore', 'Explore'], ['patterns', 'Patterns'], ['friends', 'Friends']];
+const NAV = [['story', 'Story'], ['eras', 'Eras'], ['rediscover', 'Rediscover'], ['binges', 'Binges'], ['connections', 'Connections'], ['explore', 'Explore'], ['patterns', 'Patterns'], ['friends', 'Friends'], ['ask', 'Ask']];
 const ALIASES = { '': 'story', overview: 'story', wrapped: 'story', library: 'explore', covers: 'explore', trends: 'patterns', habits: 'patterns', sessions: 'patterns', discovery: 'patterns', podcasts: 'patterns', onthisday: 'rediscover', binge: 'binges', timeline: 'binges', excluded: 'hidden', era: 'eras', lifecycles: 'eras', paths: 'connections', discover: 'connections' };
 // in-app history, so song and artist pages can offer a Back link to the screen you came from
 const HIST = [];

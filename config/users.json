@@ -1,5 +1,6 @@
 {
   "_help": "Everyone who has (or will have) a page. status: live = built and published; pending = shown on the picker as Coming soon, nothing built. name is shown publicly.",
+  "chat_url": "",
   "people": [
     {
       "id": "brian",

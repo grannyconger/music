@@ -131,6 +131,14 @@ const Lock = (() => {
     return gunzipJSON(plain);
   }
 
+  /** Proof for the chat Worker: SHA-256(raw key || "music-chat") as hex. Only someone who unlocked the page has it. */
+  async function chatProof(id) {
+    const key = await validKey(id); if (!key) return null;
+    const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key)), tag = new TextEncoder().encode('music-chat');
+    const buf = new Uint8Array(raw.length + tag.length); buf.set(raw); buf.set(tag, raw.length);
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)), b => b.toString(16).padStart(2, '0')).join('');
+  }
+
   /** Renders the passcode form into el. Calls done(key) after a correct code. */
   function prompt(el, person, done, opts = {}) {
     const why = opts.message ? `<p class="lock-note" role="status">${opts.message}</p>` : '';
@@ -160,6 +168,6 @@ const Lock = (() => {
   }
   function escapeHTML(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-  return { BASE, supported, people, info, validKey, unlock, open, openSocial, forget, prompt, LockError, storageOK,
+  return { BASE, supported, people, info, validKey, unlock, open, openSocial, chatProof, forget, prompt, LockError, storageOK,
     last: () => ls.get('music:last'), setLast: id => ls.set('music:last', id), clearLast: () => ls.del('music:last') };
 })();

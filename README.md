@@ -77,6 +77,23 @@ Every signed-in person gets a **Friends** page comparing them with everyone else
 
 It is built from summaries only: artists with 30+ minutes, the top 400 songs, monthly hours. It never includes single plays or times. Each person's default filters are applied first.
 
+## Ask (chat with Claude)
+
+Each person's **Ask** page lets them ask questions about their own listening. The site is static, so the Claude API key lives in a small Cloudflare Worker (`worker/`), never in the page or the repo.
+
+- **How a question runs:** the browser sends the conversation to the Worker. The Worker adds the system prompt and ten tool definitions and calls Claude (`claude-opus-5-5`, effort medium, refusal fallbacks on).
+- **Where the tools run:** Claude asks for facts through the tools (overview, top items, artist, song, search, day, habits, eras, binges, friends). The browser runs them against the person's decrypted data with their filters applied, so only the answers leave the device.
+- **Who can ask:** the Worker accepts only requests carrying the person's proof, `SHA-256(passcode key || "music-chat")`. It allows 30 questions per person per day, counted in Workers KV.
+
+Setup, one time:
+1. `cd worker && npm install && npx wrangler login`
+2. `npx wrangler kv namespace create USAGE`, then paste the id into `wrangler.toml`
+3. `npx wrangler secret put ANTHROPIC_API_KEY` (paste the key when asked)
+4. `python3 ../scripts/chat_proofs.py | npx wrangler secret put PROOFS`
+5. `npx wrangler deploy`, then put the printed URL in `config/users.json` as `chat_url` and run `scripts/site.py`
+
+Re-run step 4 whenever a passcode changes or a new person goes live. Set a monthly spend limit in the Anthropic Console as the final guard.
+
 ## Cleaning applied by the build
 
 - **Exact duplicate records** (identical in every field) are removed.
