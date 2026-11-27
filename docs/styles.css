@@ -942,3 +942,27 @@ body.locked #nav, body.locked .search, body.locked #filtersBtn { display: none; 
   .mirror .mt a:first-child, .mirror .mt small { grid-column: 1; }
   .mirror .mt .play { grid-column: 2; grid-row: 1 / 3; margin: 0; }
 }
+
+/* ---------- Eras: a stack of books lying flat (titles read left to right) ---------- */
+.stack { list-style: none; margin: 8px 0 0; padding: 0 0 0; display: flex; flex-direction: column; gap: 4px; max-width: 980px; }
+.stack li { width: calc(var(--w) - 24px); margin-left: var(--x); min-width: min(100%, 300px); }
+.book { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 16px; height: var(--h); padding: 0 18px 0 8px; background: var(--spine); color: var(--gold); box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .18); transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s; }
+.stack li:nth-child(even) .book { background: var(--spine-2); }
+.book:hover { text-decoration: none; transform: translateX(10px); }
+.book.on { transform: translateX(28px); box-shadow: var(--lift); }
+.book.on .book-art { outline: 3px solid var(--gold); outline-offset: 2px; }
+.art.book-art { width: calc(var(--h) - 16px); height: calc(var(--h) - 16px); max-width: 96px; max-height: 96px; }
+.book-t { font-family: var(--slab); font-size: clamp(17px, 2vw, 22px); line-height: 1.12; color: var(--gold); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.book-y { font-weight: 800; font-size: 15px; color: #dfe4f6; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stack + .shelf-board { display: none; }
+.stack::after { content: ""; display: block; height: 14px; background: var(--gold); margin-top: 2px; }
+@media (max-width: 600px) {
+  .stack li { width: calc(100% - 24px); margin-left: calc(var(--x) / 2); min-width: 0; }
+  .book { gap: 0 12px; padding: 0 12px 0 6px; }
+  .book.on { transform: translateX(16px); }
+  .book:hover { transform: none; }
+  .book.on:hover { transform: translateX(16px); }
+  .art.book-art { max-width: 72px; max-height: 72px; }
+  .book-y { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .book, .book.on { transition: none; } }

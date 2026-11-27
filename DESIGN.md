@@ -319,11 +319,11 @@ Quiet and confident: square navy slabs or plain words.
 - **Page turn:** previous and next years at the foot of a spread, a drawn gold arrow beside a headline-size slab year; hover nudges the arrow 4px. The Binges school-year page uses the same pattern at the top (left goes back in time, right goes forward, arrow keys too).
 - **Back link:** song and artist pages open with a gold drawn arrow and "Back" (navy, 800) that returns to the previous screen; with no history it reads "All songs and artists". A Binges school-year page opens with the same arrow and "All school years", back to the cover table.
 
-### Eras shelf
-- One navy volume (Spine `#1d2a5b`, night `#26346f`) per era on a 14px gold shelf board, flat at rest, separated by 6px gaps. Width follows the era's length (at least 62px, 58px under 900px where the shelf scrolls), height follows its hours.
-- Each spine carries its defining cover at the top, the era's artists (no "The", no "era") set up the spine in slab School Gold at 20px (17px for long names, up to two lines), and the years in pale blue-white (`#dfe4f6`) at 14px.
-- The open era's spine is pulled out: translateY -22px, rotated -5deg, with the Lift and a gold outline on its cover. Its page opens directly below. Hover lifts a spine 10px.
-- When the shelf is wider than the screen it scrolls sideways and shows a "Swipe the shelf sideways" line with a drawn two-way arrow.
+### Eras stack
+- Each era is a book lying flat in a stack, newest on top, so every title reads left to right. The stack rests on a 14px gold board. (It replaced the upright shelf with vertical titles, which the owner found unreadable on 2026-11-27.)
+- Each book is a navy band (Spine, every other one Spine 2) with a 5px darker bottom edge. Its thickness follows the era's length (58px to 120px) and its width follows its hours (62% to 100%). Books are nudged 0px to 20px sideways so the pile looks hand-stacked.
+- Inside a book: the defining cover (thickness minus 16px, up to 96px), the era's artists (no "The", no "era") in slab School Gold at 17px to 22px over up to two lines, and the years in pale blue-white (`#dfe4f6`) at 15px, right aligned.
+- The open era's book slides out 28px (16px on phones) with the Lift and a gold outline on its cover. Hover slides a book 10px. Its page opens directly below.
 
 ### Sub-era timeline (Binges school year)
 - A 96px band across Aug 1 to Jul 31 on a paper ground. Each sub-era is a navy block positioned by its dates, alternating Spine and Spine 2 so neighbours read apart, carrying its top song's 64px cover (narrow blocks shrink the cover to fit). A 6px gold rule runs under the band with month ticks below it.

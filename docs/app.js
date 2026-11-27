@@ -1393,12 +1393,11 @@ V.eras = ([aS]) => {
   const lead = cur.songs[0];
   const maxH = Math.max(...eras.map(e => e.secs));
   view().innerHTML = `
-    <section class="page-intro"><h1>Eras</h1><p>Your listening, split into eras. A new era starts when the artists you play month to month change. Each volume is as thick as the era was long. Pull one off the shelf to open it.</p></section>
+    <section class="page-intro"><h1>Eras</h1><p>Your listening, split into eras. A new era starts when the artists you play month to month change. Each book is as thick as the era was long and as wide as the hours you gave it. Pick one off the stack to open it.</p></section>
     <section class="shelf-wrap" aria-label="Every era">
-      <ol class="shelf">${eras.map(e => { const s = e.songs[0], on = e === cur, w = Math.max(62, Math.round(30 + e.months * 3.6)), h = Math.round(340 + 160 * e.secs / maxH); const title = eraName(e).replace(/^The /, '').replace(/ era$/, '');
-        return `<li style="--w:${w}px;--h:${h}px"><a class="spine ${on ? 'on' : ''}" href="#/eras/${e.a}" ${on ? 'aria-current="true"' : ''} aria-label="${esc(eraName(e))}, ${esc(eraRange(e))}" title="${esc(eraName(e))}, ${esc(eraRange(e))}">${s ? img(trackUrl(s.t), title, 'spine-art') : ''}<span class="spine-t ${title.length > 28 ? 'long' : ''}" aria-hidden="true">${esc(title)}</span><span class="spine-y" aria-hidden="true">${Math.floor(e.a / 12) === Math.floor(e.b / 12) ? Math.floor(e.a / 12) : `${String(Math.floor(e.a / 12)).slice(2)}–${String(Math.floor(e.b / 12)).slice(2)}`}</span></a></li>`; }).join('')}</ol>
-      <div class="shelf-board" aria-hidden="true"></div>
-      <p class="shelf-hint" hidden><svg viewBox="0 0 40 32" width="30" height="24" aria-hidden="true"><path d="M5 16h30M12 9l-7 7 7 7M28 9l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="square"/></svg>Swipe the shelf sideways to see all ${eras.length} eras</p>
+      <ol class="stack">${eras.slice().reverse().map((e, i) => { const s = e.songs[0], on = e === cur, h = Math.round(Math.min(120, 58 + e.months * 2)), w = Math.round(62 + 38 * Math.sqrt(e.secs / maxH)), x = [0, 14, 4, 20, 8][i % 5]; const title = eraName(e).replace(/^The /, '').replace(/ era$/, '');
+        const yrs = Math.floor(e.a / 12) === Math.floor(e.b / 12) ? Math.floor(e.a / 12) : `${Math.floor(e.a / 12)}–${String(Math.floor(e.b / 12)).slice(2)}`;
+        return `<li style="--h:${h}px;--w:${w}%;--x:${x}px"><a class="book ${on ? 'on' : ''}" href="#/eras/${e.a}" ${on ? 'aria-current="true"' : ''} aria-label="${esc(eraName(e))}, ${esc(eraRange(e))}">${s ? img(trackUrl(s.t), title, 'book-art') : ''}<span class="book-t">${esc(title)}</span><span class="book-y">${yrs}</span></a></li>`; }).join('')}</ol>
       <p class="note shelf-note">${eras.length} eras since ${monthKeyLabel(t0)}. ${esc(filterNote())}</p>
     </section>
     <section class="block era-detail" id="era-open" aria-labelledby="eraH">
@@ -1423,7 +1422,7 @@ V.eras = ([aS]) => {
     <section class="block" id="month"></section>`;
   lifeBlock(); monthBlock();
   if (aS) requestAnimationFrame(() => { const el = $('.era-detail'); if (el && (el.getBoundingClientRect().top < 0 || el.getBoundingClientRect().top > innerHeight * 0.75)) jumpTo('era-open', false); });
-  const sh = $('.shelf'), on = $('.spine.on'); const lastLi = sh.lastElementChild; if (lastLi && lastLi.offsetLeft + lastLi.offsetWidth > sh.clientWidth + 2) { $('.shelf-hint').hidden = false; if (on) sh.scrollLeft = on.parentElement.offsetLeft - sh.clientWidth / 2 + on.offsetWidth / 2; }
+
 };
 function lifeBlock() {
   const L = lifecycles(), sh = EZ.shown;
