@@ -723,6 +723,9 @@ document.addEventListener('keydown', e => { // arrow keys turn school years on a
 // ---------------- Explore: library + cover wall
 const LIB = { tab: 'tracks', q: '', sort: 'secs', shown: 50 };
 V.explore = ([tab]) => {
+  const TAB_ALIAS = { songs: 'tracks', covers: 'wall', podcasts: 'shows', audiobooks: 'books' };
+  tab = TAB_ALIAS[tab] || tab;
+  if (tab && !['tracks', 'artists', 'albums', 'shows', 'books', 'wall'].includes(tab)) tab = 'tracks'; // old or mistyped links
   if (tab && tab !== LIB.tab) { LIB.tab = tab; LIB.shown = 50; }
   const yp = yearPicker(F.year, y => { F.year = y; LIB.shown = 50; V.explore([LIB.tab]); });
   view().innerHTML = `
@@ -1627,7 +1630,7 @@ function renderFilters() {
   $('#rulesReset').onclick = () => { F.personal = true; F.rules = Object.fromEntries(D.meta.rules.map(r => [r.id, r.enabled])); store.set('lh-rules', F.rules); store.set('lh-personal', true); filtersChanged(); };
 }
 function filtersChanged() { searchIdx = null; renderFilters(); updateFilterBtn(); route(); }
-function updateFilterBtn() { const on = F.personal ? D.meta.rules.filter(r => F.rules[r.id]).length : 0; $('#filtersBtn').textContent = on ? `What counts (${on} on)` : 'What counts (all plays)'; $('#filtersBtn').title = on ? `${on} filters are on` : 'No filters are on'; }
+function updateFilterBtn() { const on = F.personal ? D.meta.rules.filter(r => F.rules[r.id]).length : 0; $('#filtersBtn').innerHTML = `<svg class="wc-i" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg><span class="wc-t">What counts </span><span class="wc-n">${on ? `(${on} on)` : '(all plays)'}</span>${on ? `<span class="wc-b" aria-hidden="true">${on}</span>` : ''}`; $('#filtersBtn').title = on ? `${on} filters are on` : 'No filters are on'; }
 
 // ---------------- opening the page: passcode, download, errors
 function gate(html) { document.body.classList.add('locked'); view().innerHTML = `<section class="gate">${html}</section>`; }
@@ -1706,6 +1709,19 @@ async function init() {
     document.documentElement.dataset.theme = dark ? 'light' : 'dark';
     try { localStorage.setItem('lh-theme', document.documentElement.dataset.theme); } catch (e) { /* storage unavailable */ }
   };
+  // phones: search hides behind an icon, and the masthead tucks away while you scroll down
+  const bar = $('.topbar'), st = $('#searchToggle');
+  const setSearching = on => { bar.classList.toggle('searching', on); st.setAttribute('aria-expanded', String(on)); if (on) { bar.classList.remove('tuck'); s.focus(); } };
+  st.onclick = () => setSearching(!bar.classList.contains('searching'));
+  s.addEventListener('keydown', e => { if (e.key === 'Escape') setSearching(false); });
+  s.addEventListener('blur', () => setTimeout(() => { if (!s.value && !bar.contains(document.activeElement)) setSearching(false); }, 150));
+  let lastY = scrollY;
+  addEventListener('scroll', () => {
+    const y = scrollY, dy = y - lastY; if (Math.abs(dy) < 8) return;
+    bar.classList.toggle('tuck', dy > 0 && y > bar.offsetHeight && !bar.classList.contains('searching') && $('#searchResults').hidden);
+    lastY = y;
+  }, { passive: true });
+  addEventListener('hashchange', () => bar.classList.remove('tuck'));
   addEventListener('hashchange', route);
   spotify.finishLogin();
   let lastW = innerWidth; addEventListener('resize', debounce(() => { if (Math.abs(innerWidth - lastW) > 40) { lastW = innerWidth; route(); } }, 250));

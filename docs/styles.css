@@ -628,3 +628,60 @@ body.locked #nav, body.locked .search, body.locked #filtersBtn { display: none; 
 .filters-who p + p { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
 .filters-who a { font-weight: 600; padding: 8px 0; }
 .brand-who { color: var(--mast-ink); }
+
+/* ---------- phones and small tablets ---------- */
+.search-toggle, .wc-i, .wc-b { display: none; }
+@media (max-width: 900px) {
+  /* masthead: name and three icons on one line, sections in one scrolling row; tucks away while scrolling down */
+  .topbar { position: sticky; top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 0 4px; padding: 8px 8px 0 16px; padding-top: max(8px, env(safe-area-inset-top)); transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+  .topbar.tuck { transform: translateY(-100%); }
+  .brand { font-size: 18px; margin-right: 0; overflow: hidden; text-overflow: ellipsis; }
+  .search-toggle { display: inline-flex; }
+  .topbar .btn.icon { min-width: 44px; min-height: 44px; justify-content: center; margin-left: 0; padding: 10px; }
+  .brand { grid-row: 1; grid-column: 1; }
+  .search-toggle { grid-row: 1; grid-column: 2; }
+  #filtersBtn { grid-row: 1; grid-column: 3; position: relative; min-width: 44px; min-height: 44px; justify-content: center; padding: 10px; }
+  #themeBtn { grid-row: 1; grid-column: 4; }
+  #nav { grid-row: 2; }
+  .search { grid-row: 3; }
+  #filtersBtn .wc-t, #filtersBtn .wc-n { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #filtersBtn .wc-i { display: block; }
+  .wc-b { display: block; position: absolute; top: 4px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px; background: var(--gold); color: #16130f; font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; }
+  /* pickers (years, tabs) become one row you swipe, instead of three wrapped rows */
+  main .picker { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -16px; padding-right: 16px; }
+  main .picker::-webkit-scrollbar { display: none; }
+  main .picker > * { flex: none; min-height: 40px; }
+  #nav { grid-column: 1 / -1; order: 0; flex-basis: auto; flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; margin: 0 -8px 0 -16px; padding: 0 8px 0 16px; scroll-padding-inline: 16px; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  #nav::-webkit-scrollbar { display: none; }
+  #nav a { padding: 12px 14px 9px 0; margin-right: 6px; font-size: 16px; }
+  .search { display: none; grid-column: 1 / -1; margin: 4px 8px 10px 0; }
+  .topbar.searching .search { display: block; }
+  .topbar.searching #nav { display: none; }
+  .search input { font-size: 16px; min-height: 44px; } /* 16px keeps iOS from zooming in */
+  .search-results { left: 0; right: 0; width: auto; max-height: 70vh; overflow-y: auto; }
+  .search-results a { min-height: 52px; }
+  .toast { top: auto; bottom: calc(16px + env(safe-area-inset-bottom)); }
+  /* "What counts": the whole screen on phones */
+  .filters { width: 100vw; height: 100dvh; max-height: 100dvh; padding: 0 16px env(safe-area-inset-bottom); border-top-width: 6px; }
+  .filters fieldset { grid-template-columns: minmax(0, 1fr); }
+  .filters .rule { min-height: 44px; }
+  /* docked player clears the home indicator */
+  .player { bottom: calc(8px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); }
+  .year-bar { top: 0; }
+  /* long names never push the page sideways */
+  .tbl.lib { table-layout: fixed; }
+  .tbl.lib .rank { width: 34px; padding-left: 0; padding-right: 4px; }
+  .tbl.lib th.r, .tbl.lib td.r { width: 60px; padding-left: 4px; padding-right: 4px; }
+  .tbl.lib th:last-child:not(.r):not(.sortable), .tbl.lib td:last-child:not(.r):not(.num) { width: 52px; padding-right: 0; }
+  .tbl.lib .who, .tbl.lib .who > div { min-width: 0; }
+  .tbl.lib .name, .tbl.lib .a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tbl.lib th { padding-left: 4px; padding-right: 4px; }
+  .tbl th button { min-height: 40px; }
+}
+@media (max-width: 430px) {
+  .tbl.lib .who .art { display: none; }
+  .tbl.lib th.r, .tbl.lib td.r { width: 50px; }
+  .tbl.lib td { padding-top: 10px; padding-bottom: 10px; }
+}
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) { .topbar.tuck { transform: none; } }
+.filters fieldset { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
