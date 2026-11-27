@@ -114,6 +114,7 @@ for bit, rc in enumerate(rules_cfg):
                   '_tr': re.compile(rc['track_regex'], re.I) if rc.get('track_regex') else None,
                   '_al': re.compile(rc['album_regex'], re.I) if rc.get('album_regex') else None,
                   '_sh': re.compile(rc['show_regex'], re.I) if rc.get('show_regex') else None,
+                  '_pf': re.compile(rc['platform_regex'], re.I) if rc.get('platform_regex') else None,
                   '_ar': set(rc.get('artists', [])),
                   '_days': set(w['days']) if w else None,
                   '_t0': int(w['start'][:2]) * 60 + int(w['start'][3:]) if w else None,
@@ -226,6 +227,10 @@ def rule_mask(r, local):
     for ru in rules:
         if ru.get('type') in ('overnight', 'repeat_run', 'wake_alarm'):
             if ru['id'] in r.get('_overnight', ()):
+                mask |= 1 << ru['bit']
+            continue
+        if ru['_pf']:  # device rule (e.g. someone else's phone on this account); the device itself is never published
+            if ru['_pf'].search(r.get('platform') or ''):
                 mask |= 1 << ru['bit']
             continue
         hit = (ar in ru['_ar']) or (ru['_tr'] and ru['_tr'].search(tn)) or (ru['_al'] and ru['_al'].search(al)) \

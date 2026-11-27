@@ -1,4 +1,13 @@
 {
   "_help": "Rules that mark plays as not personal listening. New people start with none; add rules here when they ask (see Brian's file for every rule type).",
-  "rules": []
+  "rules": [
+    {
+      "id": "friend_iphone11",
+      "label": "A friend's iPhone 11",
+      "description": "Plays from the iPhone 11 a friend used on this account (April 2021 to October 2022).",
+      "enabled": true,
+      "group": "personal",
+      "platform_regex": "iPhone12,1\\b"
+    }
+  ]
 }
