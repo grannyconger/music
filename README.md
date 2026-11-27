@@ -6,27 +6,62 @@ rediscovery, seasonal binges, connections between artists (playlists from one ar
 each favorite, bridge artists, similar artists you've never played), a searchable library, artist and song pages
 (with "goes with" songs), and long-term patterns. Lists can be saved as Spotify playlists.
 
-Everything runs in the browser from pre-built JSON in `docs/data/`. The site is served from `docs/` (GitHub Pages: *Settings → Pages → Deploy from branch → `main` / `docs`*).
+One site serves several people at **https://coachw.club/music/**. The main link asks "Who's listening?", then that
+person's passcode. Each person's data is encrypted (AES-256-GCM, key from PBKDF2 of their passcode), so the public
+repo holds no readable listening data. The device remembers the last person and their unlock, so the main link
+goes straight to their page next time. Each person's page is `coachw.club/music/<id>/`. Pages are served from
+`docs/` (GitHub Pages: `main` / `docs`).
 
-## Layout
+## Folders on this computer
 
 ```
-config/exclusions.json   rules that mark plays as "not personal listening"
-config/settings.json     raw-data path, home timezone, VPN countries, privacy switches
-scripts/build_data.py    raw export → docs/data/{meta,library,plays}.json
-scripts/fetch_art.py     cover art / artist images → docs/data/art.json
-scripts/fetch_similar.py ListenBrainz similar artists for your top artists → docs/data/similar.json
-docs/                    the website (index.html, app.js, styles.css, data/)
+Spotify History/
+  inbox/<id>/            drop a friend's Spotify zip here (see inbox/README.txt)
+  exports/<id>/          raw exports, filed by scripts/import_exports.py (private, never in the repo)
+    extended-YYYY-MM-DD/   Extended Streaming History (what the site builds from; newest wins)
+    account-YYYY-MM-DD/    basic Account Data (can't be built)
+    originals/             zips as received
+  music/                 this repo
+  notes/                 research notes
 ```
+
+## Repo layout
+
+```
+config/users.json               everyone: id, public name, status (live | pending)
+config/users/<id>/              settings.json, exclusions.json, artist_tags.json for one person
+config/users/_template/         starting files for a new person (no personal rules)
+config/passcodes.local.json     git-ignored passcodes (pack.py makes one up if missing)
+config/artist_genres.json       shared Apple Music genre cache
+scripts/person.py               --user handling and paths shared by every script
+scripts/import_exports.py       inbox -> exports, sets up new people
+scripts/build_data.py           raw export -> build/<id>/{meta,library,plays}.json
+scripts/fetch_art.py            -> build/<id>/art.json
+scripts/fetch_similar.py        -> build/<id>/similar.json
+scripts/pack.py                 build/<id>/ -> docs/data/<id>/{bundle.bin,key.json} (encrypted)
+scripts/site.py                 docs/people.json, docs/index.html (picker), docs/<id>/index.html
+templates/                      picker.html and app.html (edit these, not the generated pages)
+docs/                           app.js, lock.js, picker.js, styles.css, 404.html + generated files
+build/                          git-ignored plaintext output
+```
+
+## Adding a person
+
+1. Ask them for **Extended streaming history** (spotify.com/account/privacy). The basic Account Data isn't enough.
+2. Put the zip in `Spotify History/inbox/<id>/`, then run `python3 scripts/import_exports.py`.
+3. Check `config/users/<id>/settings.json` (home timezone) and their name in `config/users.json`.
+4. Build: `python3 scripts/build_data.py --user <id>`, then `fetch_art.py --user <id>`, then optionally `fetch_similar.py --user <id>`.
+5. Set `"status": "live"`, then run `python3 scripts/pack.py --user <id>` (it prints their new passcode) and `python3 scripts/site.py`.
+6. Preview (below), commit, push. Send them the link and passcode.
+7. For Save to Spotify, add them as a user of the Spotify app (Development Mode allows 5).
 
 ## Rebuilding after a new export
 
-1. Put the new `Spotify Extended Streaming History` folder next to this repo (or update `raw_data_dir` in `config/settings.json`).
-2. `python3 scripts/build_data.py`
-3. `python3 scripts/fetch_art.py` (incremental; only fetches what's missing)
-4. Optional: `python3 scripts/fetch_similar.py` (incremental; MusicBrainz allows 1 request a second, so a first run of 200 artists takes about 10 minutes)
-5. Preview: `cd docs && python3 -m http.server 8000 --bind 127.0.0.1` → http://127.0.0.1:8000 (use 127.0.0.1, not localhost, so Spotify login works)
-6. Commit and push.
+Same as above: import it, then build, fetch, pack, site. Devices stay signed in unless the passcode changes.
+Changing a passcode in `config/passcodes.local.json` and re-running `pack.py` signs everyone out of that page.
+
+Preview: `cd docs && python3 -m http.server 8000 --bind 127.0.0.1` → http://127.0.0.1:8000 (use 127.0.0.1, not
+localhost, so Spotify login works). The old address coachw.club/listening-history redirects to `/music/brian/`.
 
 ## Cleaning applied by the build
 
@@ -37,19 +72,19 @@ docs/                    the website (index.html, app.js, styles.css, data/)
 
 ## Exclusion rules
 
-`config/exclusions.json` lists rules (artist names, track/album/show regexes, optional weekday + time window).
+`config/users/<id>/exclusions.json` lists that person's rules (artist names, track/album/show regexes, optional weekday + time window).
 Each rule's `enabled` flag sets the site default; viewers can toggle rules in the **Exclusions** panel and turn
 all of them off with **Personal only**. The **Excluded plays** page (`#/excluded`) shows what each rule removes.
-Edit the file and re-run `build_data.py` to add or change rules.
+Edit the person's `config/users/<id>/exclusions.json` and re-run `build_data.py --user <id>` to add or change rules.
 
 ## Privacy
 
 The published data includes every track, podcast and audiobook played, with timestamps and the exclusion-rule
 flags. It does **not** include IP addresses, usernames, devices, countries, trips or offline timestamps.
 To publish country/trip or device data again, set `publish_countries` / `publish_devices` to `true` in
-`config/settings.json` (the site's Places and Devices pages were removed and would need restoring).
+`config/users/<id>/settings.json` (the site's Places and Devices pages were removed and would need restoring).
 
-The repository and the GitHub Pages site are public. The page asks search engines not to index it.
+The repository and the GitHub Pages site are public, but the listening data is encrypted per person. Older commits\n(before the move to coachw.club/music) still hold Brian's data unencrypted. The pages ask search engines not to index them.
 
 ## Design
 
@@ -69,7 +104,7 @@ Playlist lists (eras, binges, forgotten favorites, "goes with", artist-to-artist
 **Save as a Spotify playlist** button. It logs in with Spotify using Authorization Code with PKCE, so only the
 public Client ID is needed. `build_data.py` copies `SPOTIFY_CLIENT_ID` from `.env` into `meta.json`; the Client
 Secret is never published. In the Spotify developer dashboard the app needs these Redirect URIs:
-`https://grannyconger.github.io/listening-history/` and `http://127.0.0.1:8000/`. In Spotify's Development Mode only
+`https://coachw.club/music/` and `http://127.0.0.1:8000/` (the site root handles every person's login and sends them back to their page). In Spotify's Development Mode only
 accounts added to the app (up to 5) can save; others see a message and can still use **Copy song links**.
 The login is stored in the viewer's browser, and Spotify asks again after its refresh token expires.
 

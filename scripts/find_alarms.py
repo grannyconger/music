@@ -6,19 +6,20 @@ on a smart speaker (platform not reported, or Amazon Echo) and was started remot
 'playbtn'), not by a tap on the phone. Those mornings are grouped by song into stretches (a gap of more than
 GAP_DAYS days starts a new stretch). Read-only: prints a summary and writes candidates JSON.
 
-Usage: python3 scripts/find_alarms.py [out.json]
+Usage: python3 scripts/find_alarms.py --user <id> [out.json]
 """
 import json, glob, os, sys, collections, statistics
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-settings = json.load(open(os.path.join(ROOT, 'config', 'settings.json')))
-raw_dir = os.path.join(ROOT, settings['raw_data_dir'])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import person
+ROOT = person.ROOT
+settings = person.SETTINGS
 HOME_TZ = ZoneInfo(settings['home_timezone'])
 CTZ = {k: ZoneInfo(v) for k, v in settings['country_timezones'].items()}
 VPN = set(settings.get('vpn_countries', []))
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'alarm_candidates.json')
+OUT = sys.argv[1] if len(sys.argv) > 1 else person.build_path('alarm_candidates.json')
 AFTER_MIN, GAP_DAYS, MIN_MORNINGS = 4 * 60, 45, 3
 ALARM_REASONS = {'remote', 'playbtn'}
 
@@ -27,7 +28,7 @@ def speaker(platform):
     return 'Amazon Echo' if ('echo' in p or 'amazon' in p) else 'Smart speaker (not reported)' if p == 'not_applicable' else None
 
 seen, recs = set(), []
-for f in sorted(glob.glob(os.path.join(raw_dir, 'Streaming_History_*.json'))):
+for f in person.raw_files():
     for r in json.load(open(f, encoding='utf-8')):
         k = json.dumps(r, sort_keys=True)
         if k in seen:

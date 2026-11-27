@@ -1,0 +1,16 @@
+{
+  "_help": "Everyone who has (or will have) a page. status: live = built and published; pending = shown on the picker as Coming soon, nothing built. name is shown publicly.",
+  "people": [
+    {
+      "id": "brian",
+      "name": "Brian",
+      "status": "live"
+    },
+    {
+      "id": "brady",
+      "name": "Brady",
+      "status": "pending",
+      "_note": "Waiting for Extended Streaming History (only Account Data so far). Confirm home_timezone before building."
+    }
+  ]
+}

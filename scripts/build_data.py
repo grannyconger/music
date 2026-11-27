@@ -3,21 +3,24 @@
 
 Reads the raw JSON export (never committed), removes exact duplicate records,
 detects VPN-sourced country codes, converts times to local wall-clock time,
-applies the exclusion rules in config/exclusions.json, strips private fields
+applies the person's exclusion rules (config/users/<id>/exclusions.json), strips private fields
 (IP addresses, device serials, offline timestamps), and writes compact JSON to
-docs/data/.
+build/<id>/ (scripts/pack.py encrypts it for the site).
 
-Usage:  python3 scripts/build_data.py [raw_data_dir]
+Usage:  python3 scripts/build_data.py --user <id> [raw_data_dir]
 """
 import json, glob, os, re, sys, collections
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, 'docs', 'data')
-settings = json.load(open(os.path.join(ROOT, 'config', 'settings.json')))
-rules_cfg = json.load(open(os.path.join(ROOT, 'config', 'exclusions.json')))['rules']
-raw_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, settings['raw_data_dir'])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import person
+ROOT = person.ROOT
+OUT = person.BUILD
+settings = person.SETTINGS
+rules_cfg = person.config('exclusions.json')['rules']
+if len(sys.argv) > 1: person.RAW = os.path.abspath(sys.argv[1])
+raw_dir = person.RAW
 HOME_TZ = ZoneInfo(settings['home_timezone'])
 CTZ = {k: ZoneInfo(v) for k, v in settings['country_timezones'].items()}
 COUNTRIES = {  # iso2: (name, iso numeric for the world map)
@@ -27,9 +30,7 @@ COUNTRIES = {  # iso2: (name, iso numeric for the world map)
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 # ---------- load + exact de-duplication ----------
-files = sorted(glob.glob(os.path.join(raw_dir, 'Streaming_History_*.json')))
-if not files:
-    sys.exit(f'No Streaming_History_*.json files found in {raw_dir}')
+files = person.raw_files()
 seen, recs, dupes = set(), [], 0
 for f in files:
     is_video = 'Video' in os.path.basename(f)
@@ -102,7 +103,7 @@ def device(p):
     return 'Other'
 
 # ---------- exclusion rules ----------
-TAGS_PATH = os.path.join(ROOT, 'config', 'artist_tags.json')
+TAGS_PATH = os.path.join(person.CONFIG, 'artist_tags.json')
 artist_tags = json.load(open(TAGS_PATH)) if os.path.exists(TAGS_PATH) else {}
 rules = []
 for bit, rc in enumerate(rules_cfg):

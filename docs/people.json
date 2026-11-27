@@ -1,0 +1,14 @@
+{
+ "people": [
+  {
+   "id": "brian",
+   "name": "Brian",
+   "status": "live"
+  },
+  {
+   "id": "brady",
+   "name": "Brady",
+   "status": "pending"
+  }
+ ]
+}

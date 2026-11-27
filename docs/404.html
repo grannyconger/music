@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Page not found · Listening History</title>
+  <script>
+    // Any unknown address under the site goes back to the picker with a note.
+    (function () {
+      var base = location.pathname.indexOf('/music/') === 0 ? '/music/' : '/';
+      var rest = location.pathname.slice(base.length).replace(/\/+$/, '');
+      location.replace(base + (rest ? '?missing=' + encodeURIComponent(rest) : ''));
+    })();
+  </script>
+</head>
+<body style="font-family:system-ui,sans-serif;padding:40px 16px">
+  <p>That page doesn't exist. <a href="/music/">Go to Listening History</a></p>
+</body>
+</html>

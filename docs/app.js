@@ -1,6 +1,7 @@
 'use strict';
 /* Listening History - single-page explorer for Spotify Extended Streaming History.
-   Data: data/meta.json, data/library.json, data/plays.json (columnar), data/art.json (optional). */
+   One copy serves everyone: each person's page (docs/<id>/index.html) sets window.PERSON = {id, name}.
+   Data: data/<id>/bundle.bin (encrypted; opened with lock.js) holding meta, library, plays (columnar), art, similar. */
 
 // ---------------------------------------------------------------- utilities
 const $ = (s, el = document) => el.querySelector(s);
@@ -22,10 +23,18 @@ function fmtDate(t) { if (!isFinite(t)) return '–'; const d = dateOf(t); retur
 const fmtDay = day => fmtDate(day * 86400);
 function fmtTime(t) { const d = dateOf(t); let h = d.getUTCHours(); const m = d.getUTCMinutes(); const ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return `${h}:${String(m).padStart(2, '0')} ${ap}`; }
 const hourLabel = h => (h % 12 || 12) + (h < 12 ? 'a' : 'p');
+const PERSON = window.PERSON || { id: 'brian', name: 'Brian' };
+// Saved choices are per person (lh:<id>:<name>), so friends sharing a device don't overwrite each other.
+// The light/dark choice (lh-theme) stays shared by the whole device.
 const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
+  key: k => 'lh:' + PERSON.id + ':' + k.replace(/^lh-/, ''),
+  get(k, d) { try { const v = localStorage.getItem(this.key(k)); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(this.key(k), JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
 };
+(function migrateOldKeys() { // before the site had several people, Brian's choices were saved without a person
+  if (PERSON.id !== 'brian') return;
+  try { ['lh-personal', 'lh-rules', 'lh-year', 'lh-spotify'].forEach(k => { const v = localStorage.getItem(k); if (v != null) { if (localStorage.getItem(store.key(k)) == null) localStorage.setItem(store.key(k), v); localStorage.removeItem(k); } }); } catch (e) { /* storage unavailable */ }
+})();
 const initials = s => esc(String(s || '?').replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '♪');
 const debounce = (fn, ms) => { let id; return (...a) => { clearTimeout(id); id = setTimeout(() => fn(...a), ms); }; };
 
@@ -36,14 +45,11 @@ const F = { personal: store.get('lh-personal', true), rules: store.get('lh-rules
 const KIND = { MUSIC: 0, POD: 1, BOOK: 2 };
 let REASON = {};
 
-async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
-
-async function load() {
-  const [meta, lib, plays, art] = await Promise.all([
-    getJSON('data/meta.json'), getJSON('data/library.json'), getJSON('data/plays.json'),
-    getJSON('data/art.json').catch(() => ({})),
-  ]);
-  getJSON('data/similar.json').then(sim => { D.sim = sim; memoStore.forEach((v, k) => { if (k.startsWith('mightLike')) memoStore.delete(k); }); if (/^#\/(connections|artist)/.test(location.hash)) route(); }).catch(() => {});
+async function load(key, onProgress) {
+  const b = await Lock.open(PERSON.id, key, onProgress);
+  if (!b || b.person !== PERSON.id || !b.meta || !b.library || !b.plays) throw new Lock.LockError('format', 'This page\'s data looks incomplete. Reload to try again.');
+  const meta = b.meta, lib = b.library, plays = b.plays, art = b.art || {};
+  if (b.similar) D.sim = b.similar;
   D.meta = meta; D.lib = lib; D.art = Object.assign({ albums: {}, artists: {}, shows: {}, books: {} }, art);
   meta.reasons.forEach((r, i) => { REASON[r] = i; });
   if (!F.rules) F.rules = Object.fromEntries(meta.rules.map(r => [r.id, r.enabled]));
@@ -1207,7 +1213,9 @@ async function mixAction(btn) {
 
 // Spotify login with PKCE (no client secret), then create a private playlist and add the songs.
 const spotify = {
-  redirect: () => location.origin + location.pathname,
+  // One redirect URI for everyone: the site root (https://coachw.club/music/, or http://127.0.0.1:8000/ locally).
+  // The root page sends the login result back to the person's page saved in lh-spotify-auth.ret.
+  redirect: () => location.origin + Lock.BASE,
   token: () => store.get('lh-spotify', null),
   async login(pending) {
     if (location.hostname === 'localhost') throw new Error('Spotify only accepts 127.0.0.1. Open this page at http://127.0.0.1' + (location.port ? ':' + location.port : '') + location.pathname + ' and try again.');
@@ -1215,7 +1223,7 @@ const spotify = {
     const verifier = rnd(64), state = rnd(16);
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     const challenge = btoa(String.fromCharCode(...hash)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    try { sessionStorage.setItem('lh-spotify-auth', JSON.stringify({ verifier, state, pending, hash: location.hash })); } catch (e) { throw new Error('This browser blocks storage, so Spotify login cannot work here.'); }
+    try { sessionStorage.setItem('lh-spotify-auth', JSON.stringify({ verifier, state, pending, hash: location.hash, ret: location.pathname })); } catch (e) { throw new Error('This browser blocks storage, so Spotify login cannot work here.'); }
     location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({ response_type: 'code', client_id: D.meta.spotify_client_id, scope: 'playlist-modify-private playlist-modify-public', redirect_uri: this.redirect(), code_challenge_method: 'S256', code_challenge: challenge, state });
     return new Promise(() => {}); // the page is leaving
   },
@@ -1256,7 +1264,7 @@ const spotify = {
   /** Back from Spotify's login page: finish login, save the waiting playlist, restore the page */
   async finishLogin() {
     const q = new URLSearchParams(location.search); if (!q.has('code') && !q.has('error')) return;
-    let saved = null; try { saved = JSON.parse(sessionStorage.getItem('lh-spotify-auth')); sessionStorage.removeItem('lh-spotify-auth'); } catch (e) { /* storage unavailable */ }
+    let saved = null; try { saved = JSON.parse(sessionStorage.getItem('lh-spotify-auth')); if (saved && saved.ret && saved.ret !== location.pathname) saved = null; else sessionStorage.removeItem('lh-spotify-auth'); } catch (e) { /* storage unavailable */ }
     history.replaceState(null, '', location.pathname + ((saved && saved.hash) || location.hash));
     if (!saved || q.get('state') !== saved.state) return toast('Spotify login did not finish. Try again.');
     if (q.has('error')) return toast('Spotify login was cancelled.');
@@ -1520,7 +1528,7 @@ function route() {
   document.querySelectorAll('#nav a').forEach(a => { const on = a.dataset.r === section; if (on && navEl.scrollWidth > navEl.clientWidth) navEl.scrollLeft = a.offsetLeft - 16; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   try { fn(args); markPlaying(); } catch (e) { console.error(e); view().innerHTML = `<section class="page-intro"><h1>This page could not be shown</h1><p>Reload the page to try again.</p><pre class="muted">${esc(e.stack || e)}</pre></section>`; }
   const navName = (NAV.find(n => n[0] === section) || [0, ''])[1];
-  document.title = `${navName ? navName + ', ' : ''}Listening History`;
+  document.title = `${navName ? navName + ', ' : ''}${PERSON.name} · Listening History`;
   if (!((name === 'story' || name === 'eras' || name === 'binges') && args[1] != null || (name === 'story' || name === 'eras') && args[0])) window.scrollTo(0, 0);
   view().focus({ preventScroll: true });
 }
@@ -1611,7 +1619,9 @@ function renderFilters() {
   const groups = [['genre', 'Leave out these artists'], ['personal', 'Not your own listening']];
   $('#filtersBody').innerHTML = `<label class="switch master"><input type="checkbox" id="personal" ${F.personal ? 'checked' : ''}><span>Use these filters</span></label>
     ${groups.map(([g, title]) => { const rs = D.meta.rules.filter(r => (r.group || 'personal') === g); return rs.length ? `<fieldset ${F.personal ? '' : 'disabled'}><legend>${title}</legend>${rs.map(r => `<label class="rule"><input type="checkbox" data-id="${esc(r.id)}" ${F.rules[r.id] ? 'checked' : ''}><span><span class="t">${esc(r.label)}</span><span class="d">${esc(r.description)} ${fmtInt(r.hours)} hours.</span></span></label>`).join('')}</fieldset>` : ''; }).join('')}
-    <p class="filters-foot"><a href="#/hidden">See what each filter hides</a><button type="button" class="btn ghost" id="rulesReset">Reset to defaults</button></p>`;
+    <p class="filters-foot"><a href="#/hidden">See what each filter hides</a><button type="button" class="btn ghost" id="rulesReset">Reset to defaults</button></p>
+    <div class="filters-who"><p>This is ${esc(PERSON.name)}'s page. This device remembers the passcode.</p><p><a href="${esc(Lock.BASE)}?switch">Switch person</a><button type="button" class="btn ghost" id="forgetMe">Forget me on this device</button></p></div>`;
+  $('#forgetMe').onclick = () => { Lock.forget(PERSON.id); location.href = Lock.BASE + '?switch'; };
   $('#personal').onchange = e => { F.personal = e.target.checked; store.set('lh-personal', F.personal); filtersChanged(); };
   $('#filtersBody').querySelectorAll('[data-id]').forEach(i => i.onchange = () => { F.rules[i.dataset.id] = i.checked; store.set('lh-rules', F.rules); filtersChanged(); });
   $('#rulesReset').onclick = () => { F.personal = true; F.rules = Object.fromEntries(D.meta.rules.map(r => [r.id, r.enabled])); store.set('lh-rules', F.rules); store.set('lh-personal', true); filtersChanged(); };
@@ -1619,8 +1629,51 @@ function renderFilters() {
 function filtersChanged() { searchIdx = null; renderFilters(); updateFilterBtn(); route(); }
 function updateFilterBtn() { const on = F.personal ? D.meta.rules.filter(r => F.rules[r.id]).length : 0; $('#filtersBtn').textContent = on ? `What counts (${on} on)` : 'What counts (all plays)'; $('#filtersBtn').title = on ? `${on} filters are on` : 'No filters are on'; }
 
+// ---------------- opening the page: passcode, download, errors
+function gate(html) { document.body.classList.add('locked'); view().innerHTML = `<section class="gate">${html}</section>`; }
+const switchLink = () => `<a class="gate-alt" href="${esc(Lock.BASE)}?switch">Not ${esc(PERSON.name)}? Choose someone else</a>`;
+function askPasscode(message) {
+  return new Promise(resolve => {
+    gate(`<h1>${esc(PERSON.name)}'s listening history</h1><div id="gateForm"></div>${switchLink()}`);
+    Lock.prompt($('#gateForm'), PERSON, resolve, { message });
+  });
+}
+function retryScreen(e) {
+  return new Promise(resolve => {
+    const missing = e && e.code === 'missing';
+    gate(missing
+      ? `<h1>This page isn't ready yet</h1><p>There's no listening history here for ${esc(PERSON.name)} yet.</p><a class="btn" href="${esc(Lock.BASE)}?switch">Choose someone else</a>`
+      : `<h1>Couldn't open the page</h1><p>${esc((e && e.message) || 'Something went wrong.')}</p><button class="btn" type="button" id="gateRetry">Try again</button>${switchLink()}`);
+    const b = $('#gateRetry'); if (b) { b.onclick = () => resolve(); b.focus(); }
+  });
+}
+async function unlockAndLoad() {
+  const bad = Lock.supported(); if (bad) { gate(`<h1>This browser can't open the page</h1><p>${esc(bad)}</p>`); return false; }
+  let message;
+  for (;;) {
+    try {
+      let key = await Lock.validKey(PERSON.id);
+      if (!key) { key = await askPasscode(message); message = undefined; }
+      gate(`<h1>Opening ${esc(PERSON.name)}'s listening history</h1><div class="gate-bar" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100"><span id="gateFill"></span></div><p class="muted" id="gatePct">Downloading</p>`);
+      const fill = $('#gateFill'), pctEl = $('#gatePct'), bar = fill.parentNode;
+      await load(key, f => {
+        if (f == null) { bar.classList.add('busy'); return; }
+        fill.style.width = (f * 100).toFixed(0) + '%'; bar.setAttribute('aria-valuenow', (f * 100).toFixed(0));
+        pctEl.textContent = f < 1 ? `Downloading ${(f * 100).toFixed(0)}%` : 'Unpacking';
+      });
+      Lock.setLast(PERSON.id);
+      document.body.classList.remove('locked');
+      return true;
+    } catch (e) {
+      console.error(e);
+      if (e && e.code === 'key') { message = esc(e.message); continue; }
+      await retryScreen(e);
+    }
+  }
+}
+
 async function init() {
-  try { await load(); } catch (e) { view().innerHTML = `<section class="page-intro"><h1>The listening data did not load</h1><p>Check your connection and reload the page. (${esc(e.message)})</p></section>`; return; }
+  if (!(await unlockAndLoad())) return;
   F.year = 'all';
   $('#nav').innerHTML = NAV.map(([r, l]) => `<a href="#/${r}" data-r="${r}">${l}</a>`).join('');
   updateFilterBtn(); renderFilters();

@@ -11,3 +11,12 @@ __pycache__/
 .impeccable/mocks/
 .impeccable/review/
 .impeccable/build/
+
+# Per-person plaintext build output and secrets (only encrypted bundles are published)
+build/
+config/passcodes.local.json
+alarm_candidates.json
+# Raw exports live in ../exports; never copy them in
+*Spotify Account Data*/
+*Streaming History*/
+StreamingHistory_*.json

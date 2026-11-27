@@ -7,15 +7,18 @@ Steps for each of your top artists (by hours, with the default filters on):
   2. Ask ListenBrainz for similar artists (an experimental, session-based dataset).
   3. For similar artists you have never played, look up a photo on Deezer (exact name match).
 
-Writes docs/data/similar.json. Re-runs only look up artists not already in the file.
+Writes build/<id>/similar.json. Re-runs only look up artists not already in the file.
 Read only by the browser. build_data.py never reads it.
 
 Usage:  python3 scripts/fetch_similar.py [how_many_top_artists, default 200]
 """
 import json, os, sys, time, re, unicodedata, urllib.parse, urllib.request, urllib.error
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA = os.path.join(ROOT, 'docs', 'data')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import person
+ROOT = person.ROOT
+DATA = person.BUILD
+person.need_build('library.json')
 OUT = os.path.join(DATA, 'similar.json')
 TOP = int(sys.argv[1]) if len(sys.argv) > 1 else 200
 KEEP = 25  # similar artists kept per artist

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch cover art / artist images and save their URLs to docs/data/art.json.
+"""Fetch cover art / artist images and save their URLs to build/<id>/art.json.
 
 Sources, in order:
   1. Spotify Web API (optional) - if SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET are in the
@@ -8,13 +8,16 @@ Sources, in order:
   3. Spotify oEmbed (no key) - album, podcast and audiobook art, matched exactly by Spotify ID.
 
 Runs locally; secrets never reach the website. Incremental: re-running only fetches what's missing.
-Usage: python3 scripts/fetch_art.py [--limit N albums] [--no-api] [--no-deezer] [--no-oembed]
+Usage: python3 scripts/fetch_art.py --user <id> [--limit N albums] [--no-api] [--no-deezer] [--no-oembed]
 """
 import json, os, sys, time, base64, re, unicodedata, threading, urllib.request, urllib.parse, urllib.error, collections
 from concurrent.futures import ThreadPoolExecutor
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA = os.path.join(ROOT, 'docs', 'data')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import person
+ROOT = person.ROOT
+DATA = person.BUILD
+person.need_build('library.json')
 ART = os.path.join(DATA, 'art.json')
 args = sys.argv[1:]
 LIMIT = int(args[args.index('--limit') + 1]) if '--limit' in args else 100000
