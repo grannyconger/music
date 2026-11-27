@@ -12,6 +12,9 @@ Encryption: one random key K encrypts docs/data/social.bin ("LHB1" | iv | AES-GC
 K is wrapped (AES-GCM) with each live person's passcode key into docs/data/social.keys.json, so any
 signed-in person can open it with the key their device already remembers. Run after pack.py.
 
+Each live person's full bundle key is also wrapped for every other live person (bundles in social.keys.json),
+so friends can open each other's full history (used by Ask).
+
 Usage: python3 scripts/social.py
 """
 import base64, collections, gzip, hashlib, json, os, secrets, sys
@@ -92,12 +95,22 @@ def main():
     K = secrets.token_bytes(32); iv = secrets.token_bytes(12)
     with open(os.path.join(DOCS_DATA, 'social.bin'), 'wb') as f:
         f.write(b'LHB1' + iv + AESGCM(K).encrypt(iv, packed, None))
+    pkeys = {p['id']: person_key(p['id']) for p in people}
     keys = {}
     for p in people:
         wiv = secrets.token_bytes(12)
-        keys[p['id']] = {'iv': b64(wiv), 'ct': b64(AESGCM(person_key(p['id'])).encrypt(wiv, K, None))}
+        keys[p['id']] = {'iv': b64(wiv), 'ct': b64(AESGCM(pkeys[p['id']]).encrypt(wiv, K, None))}
+    # Full sharing (owner's choice, 2026-11-27): every live person can open every other live person's full
+    # bundle. bundles[owner][viewer] = the owner's data key, encrypted with the viewer's key.
+    bundles = {}
+    for owner in people:
+        bundles[owner['id']] = {}
+        for viewer in people:
+            if viewer['id'] == owner['id']: continue
+            wiv = secrets.token_bytes(12)
+            bundles[owner['id']][viewer['id']] = {'iv': b64(wiv), 'ct': b64(AESGCM(pkeys[viewer['id']]).encrypt(wiv, pkeys[owner['id']], None))}
     with open(os.path.join(DOCS_DATA, 'social.keys.json'), 'w') as f:
-        json.dump({'v': 1, 'build': hashlib.sha256(packed).hexdigest()[:12], 'keys': keys}, f)
+        json.dump({'v': 1, 'build': hashlib.sha256(packed).hexdigest()[:12], 'keys': keys, 'bundles': bundles}, f)
     print(f"social.bin: {len(people)} people, {os.path.getsize(os.path.join(DOCS_DATA, 'social.bin')) / 1e3:.0f} KB")
 
 

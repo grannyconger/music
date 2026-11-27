@@ -23,12 +23,14 @@ How to work:
 - Use the tools to look things up. Never guess numbers, dates, songs or artists. If the tools can't answer, say so plainly.
 - The tools respect the person's "What counts" filters (for example kids' songs, sleep sounds or a friend's phone may be left out). Mention that only when it matters to the answer.
 - Times are the person's local time. Hours are listening time. A "play" is 30 seconds or more.
-- Friends' data is only summaries (top artists and songs, monthly hours). Never claim to know a friend's individual plays or times.
+- Friends on the site share their full histories with each other. Every lookup tool takes a person field: null for the person asking, or a friend's name to look up that friend's full history (their songs, days, times, eras and binges). The friends tool compares the person with friends.
 
 How to answer:
 - Talk to the person as "you". Be warm, plain and brief: a short paragraph or a short list. No headings.
 - Lead with the answer, then one or two details that make it interesting.
 - Name songs as Title by Artist. Use plain numbers (no tables). Don't use em dashes or semicolons.`;
+
+const PERSON_FIELD = { type: ["string", "null"], description: "Whose history: null for the person asking, or a friend's name to look up that friend's full history." };
 
 // Tool definitions. The browser implements every one of these against the person's data.
 const tools = [
@@ -67,6 +69,7 @@ const tools = [
 ];
 
 function tool(name, description, properties) {
+  if (name !== "friends") properties = { person: PERSON_FIELD, ...properties };
   return {
     name,
     description,

@@ -1702,7 +1702,7 @@ function monthScope(year, month) { const a = active(), s = new Uint8Array(P.n); 
 const CHAT_TOOLS = {
   overview() {
     const st = allTime(), T = st.totals;
-    return { name: PERSON.name, from: dstr(P.t[0]), to: dstr(lastT()), music_hours: hrs1(T.music), podcast_hours: hrs1(T.pod), audiobook_hours: hrs1(T.book), plays: T.plays, days_with_listening: T.days,
+    return { name: SUBJECT || PERSON.name, from: dstr(P.t[0]), to: dstr(lastT()), music_hours: hrs1(T.music), podcast_hours: hrs1(T.pod), audiobook_hours: hrs1(T.book), plays: T.plays, days_with_listening: T.days,
       years: P.years.map(y => ({ year: y, music_hours: hrs1(itemStats(y).totals.music) })),
       top_artists: topN(st.artists.secs, 10).map(a => ({ artist: D.lib.artists[a], hours: hrs1(st.artists.secs[a]) })),
       top_songs: topN(st.tracks.plays, 10).map(t => ({ ...songOut(t), plays: st.tracks.plays[t] })),
@@ -1779,11 +1779,50 @@ const CHAT_TOOLS = {
       you_found_first: P2.meFirst.slice(0, 5).map(x => x.a[0]), they_found_first: P2.frFirst.slice(0, 5).map(x => x.a[0]) }; }) };
   },
 };
+// A friend's full history (shared with everyone signed in). Loaded once, then the same tools run on it by
+// swapping the data the helpers read (D, P, filters, memo cache) and swapping back right after.
+const FRIEND_CTX = new Map(); let SUBJECT = null;
+function ctxSnap() { return { D: { ...D }, P: { ...P }, F: { ...F }, memo: new Map(memoStore), REASON }; }
+function ctxSet(c) {
+  for (const k of Object.keys(D)) delete D[k]; Object.assign(D, c.D);
+  for (const k of Object.keys(P)) delete P[k]; Object.assign(P, c.P);
+  Object.assign(F, c.F); memoStore.clear(); c.memo.forEach((v, k) => memoStore.set(k, v)); REASON = c.REASON;
+}
+async function friendCtx(id) {
+  if (FRIEND_CTX.has(id)) return;
+  const b = await Lock.openFriend(id, PERSON.id), mine = ctxSnap();
+  try {
+    ctxSet({ D: { meta: b.meta, lib: b.library, art: Object.assign({ albums: {}, artists: {}, shows: {}, books: {} }, b.art || {}), sim: b.similar }, P: {}, F: { personal: true, rules: Object.fromEntries(b.meta.rules.map(r => [r.id, r.enabled])), year: 'all' }, memo: new Map(), REASON: {} });
+    b.meta.reasons.forEach((r, i) => { REASON[r] = i; });
+    decode(b.plays);
+    FRIEND_CTX.set(id, ctxSnap());
+  } finally { ctxSet(mine); }
+}
+function withFriend(id, name, fn) {
+  const mine = ctxSnap(); ctxSet(FRIEND_CTX.get(id)); SUBJECT = name;
+  try { return fn(); } finally { FRIEND_CTX.set(id, ctxSnap()); SUBJECT = null; ctxSet(mine); }
+}
+let PEOPLE_LIVE = null;
+async function friendId(name) {
+  if (!PEOPLE_LIVE) PEOPLE_LIVE = ((await Lock.people()).people || []).filter(p => p.status === 'live');
+  const f = PEOPLE_LIVE.find(p => fold(p.name) === fold(name) || p.id === fold(name));
+  return f ? f : null;
+}
 const TOOL_STATUS = { overview: 'Reading your big picture', top_items: 'Counting your top plays', artist: 'Looking up an artist', song: 'Looking up a song', search: 'Searching your library', day: 'Opening that day', habits: 'Checking when you listen', eras: 'Reading your eras', binges: 'Finding your binges', friends: 'Comparing with friends' };
 async function runTool(b) {
   const fn = CHAT_TOOLS[b.name];
   if (!fn || !b.input || typeof b.input !== 'object') return { type: 'tool_result', tool_use_id: b.id, content: 'Unknown tool or bad input.', is_error: true };
-  try { let out = JSON.stringify(await fn(b.input)); if (out.length > 24000) out = out.slice(0, 24000) + ' …(cut short)'; return { type: 'tool_result', tool_use_id: b.id, content: out }; }
+  try {
+    let res;
+    const who = b.input.person, { person, ...input } = b.input;
+    if (who && b.name !== 'friends' && fold(who) !== fold(PERSON.name) && fold(who) !== 'me') {
+      const f = await friendId(who);
+      if (!f) return { type: 'tool_result', tool_use_id: b.id, content: `No friend named ${who} on the site. Friends: ${(PEOPLE_LIVE || []).filter(p => p.id !== PERSON.id).map(p => p.name).join(', ')}.`, is_error: true };
+      if (!FRIEND_CTX.has(f.id)) { chatStatus(`Opening ${f.name}'s history`); await friendCtx(f.id); }
+      res = withFriend(f.id, f.name, () => fn(input));
+      res = { whose_history: f.name, ...res };
+    } else res = await fn(input);
+    let out = JSON.stringify(res); if (out.length > 24000) out = out.slice(0, 24000) + ' …(cut short)'; return { type: 'tool_result', tool_use_id: b.id, content: out }; }
   catch (e) { console.error(e); return { type: 'tool_result', tool_use_id: b.id, content: 'That lookup failed: ' + e.message, is_error: true }; }
 }
 /** Small, safe markdown: paragraphs, - lists, 1. lists, **bold**, *italic*. Everything is escaped first. */

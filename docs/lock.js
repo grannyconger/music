@@ -131,6 +131,25 @@ const Lock = (() => {
     return gunzipJSON(plain);
   }
 
+  /** A friend's full data, opened with the key they share with this person (social.keys.json bundles). */
+  async function openFriend(owner, viewer) {
+    const key = await validKey(viewer);
+    if (!key) throw new LockError('key', 'Enter your passcode again first.');
+    const j = await (await fetchOK(BASE + 'data/social.keys.json?t=' + Date.now(), 'the friends data')).json();
+    const w = j.bundles && j.bundles[owner] && j.bundles[owner][viewer];
+    if (!w) throw new LockError('missing', 'That friend\'s history isn\'t shared with you yet.');
+    let fk;
+    try { fk = await crypto.subtle.importKey('raw', await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64.from(w.iv) }, key, b64.from(w.ct)), { name: 'AES-GCM' }, true, ['decrypt']); }
+    catch (e) { throw new LockError('format', 'The shared data is out of date. Reload in a minute.'); }
+    const r = await fetchOK(`${BASE}data/${encodeURIComponent(owner)}/bundle.bin?v=${(await info(owner)).build || ''}`, 'that friend\'s history');
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (String.fromCharCode(...buf.subarray(0, 4)) !== MAGIC) throw new LockError('format', 'That friend\'s data is in a format this version can\'t read.');
+    let plain;
+    try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.subarray(4, 16) }, fk, buf.subarray(16)); }
+    catch (e) { throw new LockError('format', 'The shared data is out of date. Reload in a minute.'); }
+    return gunzipJSON(plain);
+  }
+
   /** Proof for the chat Worker: SHA-256(raw key || "music-chat") as hex. Only someone who unlocked the page has it. */
   async function chatProof(id) {
     const key = await validKey(id); if (!key) return null;
@@ -168,6 +187,6 @@ const Lock = (() => {
   }
   function escapeHTML(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-  return { BASE, supported, people, info, validKey, unlock, open, openSocial, chatProof, forget, prompt, LockError, storageOK,
+  return { BASE, supported, people, info, validKey, unlock, open, openSocial, openFriend, chatProof, forget, prompt, LockError, storageOK,
     last: () => ls.get('music:last'), setLast: id => ls.set('music:last', id), clearLast: () => ls.del('music:last') };
 })();
