@@ -1594,7 +1594,7 @@ function pairStats(me, fr) {
     for (const [k, a] of A) { const x = Math.sqrt(a[1]); na += x * x; const b = B.get(k); if (b) dot += x * Math.sqrt(b[1]); }
     for (const b of B.values()) nb += b[1];
     const match = na && nb ? dot / Math.sqrt(na * nb) : 0;
-    const shared = [...A.keys()].filter(k => B.has(k)).map(k => ({ a: A.get(k), b: B.get(k) })).sort((x, y) => Math.min(y.a[1], y.b[1]) - Math.min(x.a[1], x.b[1]));
+    const shared = [...A.keys()].filter(k => B.has(k)).map(k => ({ a: A.get(k), b: B.get(k) })).sort((x, y) => Math.min(y.a[1] / me.hours, y.b[1] / fr.hours) - Math.min(x.a[1] / me.hours, x.b[1] / fr.hours)); // by share of each one's listening, fair to short histories
     const TA = new Map(me.tracks.map(t => [fold(t[0]) + '\u0000' + fold(t[1]), t])), TB = new Map(fr.tracks.map(t => [fold(t[0]) + '\u0000' + fold(t[1]), t]));
     const songs = [...TA.keys()].filter(k => TB.has(k)).map(k => ({ a: TA.get(k), b: TB.get(k) })).sort((x, y) => Math.min(y.a[3], y.b[3]) - Math.min(x.a[3], x.b[3]));
     // only fair races: both first plays come after both histories had been running for 90 days
@@ -1644,8 +1644,11 @@ V.friends = ([fid]) => {
   me.tracks.slice(0, 10).forEach(t => blend.push(t[5])); fr.tracks.slice(0, 10).forEach(t => blend.push(t[5]));
   // the club: everyone's hours added up
   const club = new Map();
-  SOCIAL.people.forEach(p => p.artists.forEach(a => { const k = fold(a[0]); const c = club.get(k) || { name: a[0], img: a[5], h: 0, who: [] }; c.h += a[1]; c.who.push([p.name, a[1]]); if (!c.img) c.img = a[5]; club.set(k, c); }));
-  const clubTop = [...club.values()].filter(c => c.who.length > 1).sort((a, b) => b.h - a.h).slice(0, 10);
+  // fair to short and long histories: each artist's share of a person's own music hours, averaged over everyone
+  // (a person who doesn't play the artist counts as 0), so ten years of history don't outvote two
+  const N = SOCIAL.people.length, pc = x => (x * 100 >= 10 ? (x * 100).toFixed(0) : (x * 100).toFixed(1)) + '%';
+  SOCIAL.people.forEach(p => p.artists.forEach(a => { const k = fold(a[0]); const c = club.get(k) || { name: a[0], img: a[5], score: 0, who: [] }; const sh = a[1] / (p.hours || 1); c.score += sh / N; c.who.push([p.name, a[1], sh]); if (!c.img) c.img = a[5]; club.set(k, c); }));
+  const clubTop = [...club.values()].filter(c => c.who.length > 1).sort((a, b) => b.score - a.score).slice(0, 10);
 
   view().innerHTML = `
     <section class="page-intro"><h1>Friends</h1><p>How your listening lines up with ${SOCIAL.people.length > 2 ? 'everyone else\'s' : nm + '\'s'}. Everyone signed in to this site sees these summaries. Single plays and times stay private to each person.</p></section>
@@ -1655,7 +1658,7 @@ V.friends = ([fid]) => {
       <div><h2>You and ${nm}</h2><p class="sub">${word}. You share ${fmtInt(P2.shared.length)} artists you've each played for half an hour or more, and ${fmtInt(P2.songs.length)} of your most played songs. The match compares how much time you each gave every artist.</p></div>
     </section>
     <nav class="jump" aria-label="On this page"><a href="#f-art" data-to="f-art">Artists you share</a><a href="#f-songs" data-to="f-songs">Songs you share</a><a href="#f-first" data-to="f-first">Who found them first</a><a href="#f-now" data-to="f-now">${nm} right now</a><a href="#f-shelf" data-to="f-shelf">From ${nm}'s shelf</a><a href="#f-years" data-to="f-years">Year by year</a>${clubTop.length ? '<a href="#f-club" data-to="f-club">The club</a>' : ''}</nav>
-    <section class="block" id="f-art"><h2>Artists you both love</h2><p class="sub">Hours each of you gave them. Sorted by the smaller of the two, so the top ones are big for both of you.</p>${P2.shared.length ? sharedMirror : '<p class="muted">No artists in common yet.</p>'}</section>
+    <section class="block" id="f-art"><h2>Artists you both love</h2><p class="sub">Hours each of you gave them. Sorted by how big a part of each person's listening they are, so the top ones matter to both of you, however long each history is.</p>${P2.shared.length ? sharedMirror : '<p class="muted">No artists in common yet.</p>'}</section>
     <section class="block" id="f-songs"><h2>Songs you both played</h2><p class="sub">Plays each, from each of your 400 most played songs.</p>${P2.songs.length ? songMirror : '<p class="muted">None of your most played songs overlap.</p>'}
       ${mixToolsIds(blend, `${PERSON.name} + ${fr.name}`, `A blend of the songs ${PERSON.name} and ${fr.name} both play, plus each one's favorites`)}</section>
     <section class="block" id="f-first"><h2>Who found them first</h2><p class="sub">Of the ${P2.top.length} artists you share most that you each first played after ${shortDate(P2.startOK)} (when both histories are running), you played ${P2.meFirst.length} first and ${nm} played ${P2.frFirst.length} first.</p>
@@ -1667,8 +1670,9 @@ V.friends = ([fid]) => {
       <table class="tbl fr-years"><thead><tr><th>Year</th><th class="r">You</th><th>Your top artist</th><th class="r">${nm}</th><th>${nm}'s top artist</th></tr></thead><tbody>
       ${years.map(y => { const a = me.year_top[y], b = fr.year_top[y]; return `<tr><td class="rank">${y}</td><td class="r num">${a ? fmtHnum(yearHours(me, y) * 3600) : '–'}</td><td>${a ? friendArtistLink(a[0][0]) : ''}</td><td class="r num">${b ? fmtHnum(yearHours(fr, y) * 3600) : '–'}</td><td>${b ? friendArtistLink(b[0][0]) : ''}</td></tr>`; }).join('')}
       </tbody></table></section>
-    ${clubTop.length ? `<section class="block" id="f-club"><h2>The club's top artists</h2><p class="sub">Artists more than one of you play, by everyone's hours added up.</p><ol class="club">${clubTop.map((c, i) => `<li><span class="club-n">${i + 1}</span>${img(c.img, c.name, 'sm round')}<div class="club-body"><div class="club-top"><span class="t">${friendArtistLink(c.name)}</span><span class="club-h">${fmtH(c.h * 3600)}</span></div>
-      <span class="club-bar" role="img" aria-label="${esc(c.who.map(([n, h]) => `${n} ${fmtH(h * 3600)}`).join(', '))}">${c.who.sort((x, y) => y[1] - x[1]).map(([n, h], j) => `<i class="${j % 2 ? 'alt' : ''}" style="flex:${h.toFixed(2)}"><em>${esc(n)} ${fmtH(h * 3600)}</em></i>`).join('')}</span></div></li>`).join('')}</ol></section>` : ''}`;
+    ${clubTop.length ? `<section class="block" id="f-club"><h2>The club's top artists</h2><p class="sub">Artists more than one of you play. Each artist is ranked by the share of each person's own listening it got, averaged, so everyone counts the same however many years of history they have. The bar shows each person's share.</p><ol class="club">${clubTop.map((c, i) => `<li><span class="club-n">${i + 1}</span>${img(c.img, c.name, 'sm round')}<div class="club-body"><div class="club-top"><span class="t">${friendArtistLink(c.name)}</span><span class="club-h">${pc(c.score)}<small> of the club</small></span></div>
+      <span class="club-bar" style="width:${(c.score / clubTop[0].score * 100).toFixed(1)}%" aria-hidden="true">${c.who.sort((x, y) => y[2] - x[2]).map(([n, h, sh], j) => `<i class="${j % 2 ? 'alt' : ''}" style="flex:${(sh * 1000).toFixed(3)}"></i>`).join('')}</span>
+      <span class="club-who">${c.who.map(([n, h, sh], j) => `<span class="${j % 2 ? 'alt' : ''}">${esc(n)} ${pc(sh)} <small>(${fmtH(h * 3600)})</small></span>`).join('')}</span></div></li>`).join('')}</ol></section>` : ''}`;
   view().querySelectorAll('[data-to]').forEach(a => a.onclick = e => { e.preventDefault(); jumpTo(a.dataset.to); });
 };
 V.notfound = () => { view().innerHTML = '<section class="page-intro"><h1>This page does not exist</h1><p><a href="#/">Go to your story</a></p></section>'; };

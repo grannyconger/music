@@ -363,7 +363,7 @@ Every section owns one list form, so no two pages read as the same run of rows. 
   - Shared artists and songs are mirrored bars: you on the left (Series navy), your friend on the right (Spine 2), the artist or song in the middle, and the hours or plays in slab at the outer ends, under a "You / Name" head on a 3px gold rule. On phones the name goes on top and the two bars sit side by side under it.
   - "Who found them first" is a race: a 6px Grid Line track from the shared start date to today. A navy dot marks the first play, a navy-ringed dot the second, and a gold bar spans the head start. Dates sit under the dots and flip inward at the edges.
   - A friend's last 30 days is a wall of covers, the top one 2×2.
-  - The club's top artists are stacked bars, one segment per person, alternating Spine and Spine 2 with 3px gaps, and white names inside.
+  - The club's top artists are ranked by each person's share of their own listening, averaged, so a long history can't outvote a short one. Each bar's length is relative to the top artist, with one segment per person (alternating Spine and Spine 2, 3px gaps). A caption under the bar gives each person's share and hours, keyed by small squares in the same colors.
 - **Explore: Index.** The sortable table stays the site's reference index.
 
 ### Now Playing State

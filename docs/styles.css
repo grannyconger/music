@@ -966,3 +966,9 @@ body.locked #nav, body.locked .search, body.locked #filtersBtn { display: none; 
   .book-y { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .book, .book.on { transition: none; } }
+.club-h small { font-family: var(--font); font-size: 14px; color: var(--text-secondary); }
+.club-who { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 6px; font-size: 14px; font-weight: 700; color: var(--navy-ink); }
+.club-who span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; background: var(--spine); vertical-align: -1px; }
+.club-who span.alt::before { background: var(--spine-2); }
+.club-who small { font-weight: 400; color: var(--text-secondary); font-size: 13px; }
+.club-bar { height: 18px; }
