@@ -39,6 +39,34 @@ art = json.load(open(ART)) if os.path.exists(ART) else {}
 for k in ('albums', 'artists', 'shows', 'books'):
     art.setdefault(k, {})
 
+def seed_from_others():
+    """Reuse art other people already fetched: artists, albums (name + artist) and shows matched by name."""
+    import glob
+    f = lambda x: str(x).strip().casefold()
+    mine = {'artists': {f(n): i for i, n in enumerate(lib['artists'])},
+            'albums': {(f(al[0]), f(lib['artists'][al[1]])): i for i, al in enumerate(lib['albums'])},
+            'shows': {f(n): i for i, n in enumerate(lib.get('shows', []))}}
+    got = collections.Counter()
+    for other in glob.glob(os.path.join(person.ROOT, 'build', '*')):
+        if os.path.abspath(other) == os.path.abspath(DATA) or not os.path.exists(os.path.join(other, 'art.json')):
+            continue
+        try:
+            ol = json.load(open(os.path.join(other, 'library.json'))); oa = json.load(open(os.path.join(other, 'art.json')))
+        except (OSError, ValueError):
+            continue
+        for kind, keyof in (('artists', lambda i: f(ol['artists'][i])),
+                            ('albums', lambda i: (f(ol['albums'][i][0]), f(ol['artists'][ol['albums'][i][1]]))),
+                            ('shows', lambda i: f(ol['shows'][i]))):
+            for i, url in oa.get(kind, {}).items():
+                try: j = mine[kind].get(keyof(int(i)))
+                except (IndexError, ValueError): continue
+                if j is not None and str(j) not in art[kind]:
+                    art[kind][str(j)] = url; got[kind] += 1
+                    art.get('artists_nomatch', {}).pop(str(j), None) if kind == 'artists' else None
+    if got:
+        print('Reused from other people: ' + ', '.join(f'{n} {k}' for k, n in got.items()))
+seed_from_others()
+
 # listening seconds per album / track / show / book, to prioritise and pick representatives
 album_secs, track_secs, show_secs, ep_secs, book_secs = (collections.Counter() for _ in range(5))
 for k, i, s in zip(plays['k'], plays['i'], plays['s']):
