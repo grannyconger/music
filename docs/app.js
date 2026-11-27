@@ -1722,14 +1722,14 @@ const CHAT_TOOLS = {
     const L = D.lib, label = j => kind === 'songs' ? songOut(j) : kind === 'artists' ? { artist: L.artists[j] } : kind === 'albums' ? { album: L.albums[j][0], artist: L.artists[L.albums[j][1]] } : { podcast: L.shows[j] };
     return { kind, period: year ? (month ? `${MONTH[month - 1]} ${year}` : String(year)) : 'all time', items: S.map(x => ({ ...label(x.j), hours: hrs1(x.secs), plays: x.plays })) };
   },
-  artist({ name }) {
+  artist({ name, year }) {
     const hits = findArtist(name); if (!hits.length) return { error: `No artist matching "${name}" in this history.` };
     const a = hits[0], st = allTime(), byYear = new Map(), songs = new Map(); let first = Infinity, last = -Infinity; const act = active();
-    for (let p = 0; p < P.n; p++) { if (!act[p] || P.k[p] !== 0 || P.artist[p] !== a) continue; const y = P.year[p]; const o = byYear.get(y) || [0, 0]; o[0] += P.s[p]; if (P.s[p] >= 30) o[1]++; byYear.set(y, o); songs.set(P.i[p], (songs.get(P.i[p]) || 0) + (P.s[p] >= 30 ? 1 : 0)); if (P.t[p] < first) first = P.t[p]; if (P.t[p] > last) last = P.t[p]; }
+    for (let p = 0; p < P.n; p++) { if (!act[p] || P.k[p] !== 0 || P.artist[p] !== a) continue; const y = P.year[p]; const o = byYear.get(y) || [0, 0]; o[0] += P.s[p]; if (P.s[p] >= 30) o[1]++; byYear.set(y, o); if (!year || y === year) songs.set(P.i[p], (songs.get(P.i[p]) || 0) + (P.s[p] >= 30 ? 1 : 0)); if (P.t[p] < first) first = P.t[p]; if (P.t[p] > last) last = P.t[p]; }
     const rank = topN(st.artists.secs, 100000).indexOf(a) + 1;
     return { artist: D.lib.artists[a], all_time_rank: rank || null, hours: hrs1(st.artists.secs[a]), plays: st.artists.plays[a], first_play: dstr(first), last_play: dstr(last),
       by_year: [...byYear].sort((x, y) => x[0] - y[0]).map(([y, o]) => ({ year: y, hours: hrs1(o[0]), plays: o[1] })),
-      top_songs: [...songs].sort((x, y) => y[1] - x[1]).slice(0, 10).map(([t, n]) => ({ song: D.lib.tracks[t][0], plays: n })),
+      top_songs_period: year ? String(year) : 'all time', top_songs: [...songs].sort((x, y) => y[1] - x[1]).slice(0, 10).map(([t, n]) => ({ song: D.lib.tracks[t][0], plays: n })),
       eras_led: erasData().filter(e => e.lead.includes(a)).map(e => ({ era: eraName(e), dates: eraRange(e) })),
       other_matches: hits.slice(1, 4).map(i => D.lib.artists[i]) };
   },

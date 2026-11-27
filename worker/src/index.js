@@ -40,8 +40,9 @@ const tools = [
     by: { type: "string", enum: ["hours", "plays"] },
     limit: { type: "integer", description: "How many, up to 50." },
   }),
-  tool("artist", "Everything about one artist: hours and plays by year, top songs, first and last play, the eras they led.", {
+  tool("artist", "Everything about one artist: hours and plays by year, top songs (all time, or within one year), first and last play, the eras they led.", {
     name: { type: "string", description: "Artist name as the person would type it." },
+    year: { type: ["integer", "null"], description: "Limit the top songs to this calendar year, or null for all time." },
   }),
   tool("song", "Everything about one song: plays by year, first and last play, the biggest day, how often it was played to the end.", {
     title: { type: "string" },
@@ -133,7 +134,7 @@ export default {
     }
 
     if (!env.ANTHROPIC_API_KEY) return reply({ error: "The chat isn't set up yet (the site owner needs to add the API key).", code: "setup" }, 503, headers);
-    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY.trim() });
     try {
       const response = await client.beta.messages.create({
         model: MODEL,
@@ -156,9 +157,11 @@ export default {
       }, 200, headers);
     } catch (error) {
       if (error instanceof Anthropic.RateLimitError) return reply({ error: "Claude is busy right now. Try again in a minute.", code: "busy" }, 429, headers);
-      if (error instanceof Anthropic.BadRequestError) return reply({ error: "That conversation couldn't be sent. Start a new one.", code: "bad" }, 400, headers);
-      if (error instanceof Anthropic.AuthenticationError) return reply({ error: "The chat isn't set up yet (the site owner needs to add the API key).", code: "setup" }, 503, headers);
-      if (error instanceof Anthropic.APIError) return reply({ error: `Claude had a problem (${error.status}). Try again.`, code: "api" }, 502, headers);
+      if (error instanceof Anthropic.BadRequestError) { console.log("bad request", error.message); return reply({ error: "That conversation couldn't be sent. Start a new one.", code: "bad" }, 400, headers); }
+      if (error instanceof Anthropic.AuthenticationError) { console.log("auth error", error.status, error.message); return reply({ error: "The chat's API key was rejected. The site owner needs to check it.", code: "key" }, 503, headers); }
+      if (error instanceof Anthropic.PermissionDeniedError) { console.log("permission", error.message); return reply({ error: "The chat's API key can't use this model yet. The site owner needs to check the account.", code: "key" }, 503, headers); }
+      if (error instanceof Anthropic.APIError) { console.log("api error", error.status, error.message); return reply({ error: `Claude had a problem (${error.status}). Try again.`, code: "api" }, 502, headers); }
+      console.log("unexpected", error && error.message);
       return reply({ error: "Couldn't reach Claude. Try again.", code: "net" }, 502, headers);
     }
   },
