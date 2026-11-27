@@ -337,6 +337,36 @@ function superlative(label, t, detail, album) {
   return `<div class="sup">${img(album ? albumUrl(al) : trackUrl(t), name, 'sup-art')}<div class="sup-txt"><h4 class="sup-l">${esc(label)}</h4><p class="sup-t">${title}</p><p class="sup-d">${ans}</p></div>${playBtn('track', id, name + ' by ' + D.lib.artists[ai])}</div>`;
 }
 /** The first few songs of a list as big covers, so lists open with music, not rows */
+/** Eras' form: a book's contents page. Number, title and artist, a dotted gold leader, the count where a page
+    number would be, and a small play control. rows: [[track, value, unit]] */
+function toc(rows) {
+  return `<ol class="toc">${rows.map(([t, v, unit], i) => { const [name, ai, , id] = D.lib.tracks[t];
+    return `<li><span class="toc-n">${i + 1}</span><span class="toc-t"><span class="t">${trackLink(t)}</span> <span class="a">${artistLink(ai)}</span></span><span class="toc-lead" aria-hidden="true"></span><span class="toc-v${unit ? '' : ' long'}">${esc(v)}${unit ? `<small> ${esc(unit)}</small>` : ''}</span>${playBtn('track', id, name + ' by ' + D.lib.artists[ai])}</li>`; }).join('')}</ol>`;
+}
+/** The frontispiece: one large cover opening a volume, with its title set beside it */
+function frontis(t, detail) {
+  const [name, ai, , id] = D.lib.tracks[t];
+  return `<div class="frontis">${id ? `<button class="cover-play" type="button" data-play="track:${esc(id)}" aria-label="Play ${esc(name)}">${img(trackUrl(t), name, 'big')}<span class="cover-btn" aria-hidden="true">${PLAY_SVG}</span></button>` : img(trackUrl(t), name, 'big')}
+    <div><p class="frontis-l">The song of the era</p><p class="frontis-t">${trackLink(t)}</p><p class="frontis-d">${artistLink(ai)}, ${esc(detail)}</p></div></div>`;
+}
+/** Binges' form: the repeat counter. Covers stamped with how many times you played them; the biggest binge takes
+    a double-size spot. rows: [[track, plays]] */
+function counters(rows) {
+  return `<ol class="counters">${rows.map(([t, n]) => { const [name, ai, , id] = D.lib.tracks[t];
+    const art = id ? `<button class="cover-play" type="button" data-play="track:${esc(id)}" aria-label="Play ${esc(name)}, ${n} plays">${img(trackUrl(t), name, 'big')}<span class="cover-btn" aria-hidden="true">${PLAY_SVG}</span></button>` : img(trackUrl(t), name, 'big');
+    return `<li><div class="ctr-art">${art}<span class="ctr" aria-hidden="true"><small>×</small>${fmtInt(n)}</span></div><span class="t">${trackLink(t)}</span><span class="a">${artistLink(ai)}</span></li>`; }).join('')}</ol>`;
+}
+/** A season's tally: the count is the headline, the song follows it */
+function tallies(rows) {
+  return `<ol class="tallies">${rows.map(([t, n]) => { const [name, ai, , id] = D.lib.tracks[t];
+    return `<li><span class="tl-n"><small>×</small>${fmtInt(n)}</span>${img(trackUrl(t), name, 'sm')}<div class="who"><div><div class="t">${trackLink(t)}</div><div class="a">${artistLink(ai)}</div></div></div>${playBtn('track', id, name + ' by ' + D.lib.artists[ai])}</li>`; }).join('')}</ol>`;
+}
+/** Patterns' form: lists you can measure. Each row carries a bar for its share (r from 0 to 1). With half=true a
+    mark sits at 50%, for the play-to-the-end vs skip comparison. */
+function meterList(items, half = false) {
+  return `<ol class="meters${half ? ' half' : ''}">${items.map(it => `<li class="${it.kind || ''}">${img(it.url, it.title, it.round ? 'sm round' : 'sm')}<div class="who"><div><div class="t">${it.titleHtml || esc(it.title)}</div>${it.sub ? `<div class="a">${it.subHtml || esc(it.sub)}</div>` : ''}</div></div>
+    <span class="meter" aria-hidden="true"><i style="width:${(Math.max(0, Math.min(1, it.r)) * 100).toFixed(1)}%"></i></span><span class="v">${esc(it.value)}</span></li>`).join('')}</ol>`;
+}
 function coverRow(tracks, detailFn) {
   return `<ul class="cover-row">${tracks.map((t, i) => { const [name, ai, , id] = D.lib.tracks[t]; return `<li>${id ? `<button class="cover-play" type="button" data-play="track:${esc(id)}" aria-label="Play ${esc(name)}">${img(trackUrl(t), name, 'big')}<span class="cover-btn" aria-hidden="true">${PLAY_SVG}</span></button>` : img(trackUrl(t), name, 'big')}<span class="t">${trackLink(t)}</span><span class="a">${artistLink(ai)}${detailFn ? `<br>${esc(detailFn(t, i))}` : ''}</span></li>`; }).join('')}</ul>`;
 }
@@ -499,7 +529,7 @@ function trackStatsAll() {
     }
     const best = new Int32Array(n);
     yr.forEach((c, key) => { const t = Math.floor(key / 100); if (c > best[t]) { best[t] = c; peakYear[t] = 2000 + (key % 100); } });
-    return { plays, done, started, last, peakYear };
+    return { plays, done, started, last, peakYear, yr };
   }, false);
 }
 V.rediscover = () => {
@@ -517,22 +547,47 @@ V.rediscover = () => {
       <p class="sub">Songs you played at least 15 times but not in the last year. Pick the year you loved them most.</p>
       ${eras.html}
       ${forgotten.length ? `${mixTools(forgotten.slice(0, 50), `Forgotten favorites${RD.era === 'all' ? '' : ' from ' + RD.era}`, 'Songs I loved and stopped playing, from my listening history.')}
-        ${coverRow(forgotten.slice(0, 4), t => `${fmtInt(S.plays[t])} plays, last in ${monthName(S.last[t])}`)}
-        <ol class="rank-list">${forgotten.slice(4, RD.shown).map(t => songRow(t, `${fmtInt(S.plays[t])} plays, last in ${monthName(S.last[t])}`)).join('')}</ol>
+        ${lifelines(forgotten.slice(0, RD.shown), S)}
         ${forgotten.length > RD.shown ? `<button class="btn ghost more" id="fmore">Show ${Math.min(20, forgotten.length - RD.shown)} more</button>` : ''}` : '<p class="muted">No forgotten favorites for this year.</p>'}
     </section>
     <section class="block" id="week"></section>
     <section class="block">
       <h2>Deep cuts</h2>
       <p class="sub">Songs you only played a few times, and never skipped.</p>
-      <ol class="rank-list">${deepPick.map(t => songRow(t, `${S.plays[t]} plays, last in ${monthName(S.last[t])}`)).join('')}</ol>
-      <button class="btn ghost more" id="reshuffle">Show different songs</button>
+      <ul class="deck">${deepPick.map(t => { const [name, ai, , id] = D.lib.tracks[t]; return `<li>${id ? `<button class="cover-play" type="button" data-play="track:${esc(id)}" aria-label="Play ${esc(name)}">${img(trackUrl(t), name, 'big')}<span class="cover-btn" aria-hidden="true">${PLAY_SVG}</span></button>` : img(trackUrl(t), name, 'big')}<span class="t">${trackLink(t)}</span><span class="a">${artistLink(ai)}</span><span class="d">${S.plays[t]} plays</span></li>`; }).join('')}</ul>
+      <button class="btn ghost more" id="reshuffle">Deal different songs</button>
     </section>`;
   eras.bind(view());
   const m = $('#fmore'); if (m) m.onclick = () => { RD.shown += 20; V.rediscover(); };
   $('#reshuffle').onclick = () => { RD.deepSeed = (RD.deepSeed * 48271) % 2147483647 || 7; V.rediscover(); };
   weekBlock();
 };
+/** Rediscover's form: each song's life as a line of years. A navy dot per year sized by plays (the peak year
+    ringed in gold), small ticks for years it sat out, then a dashed gold line for the quiet since. */
+function lifelines(tracks, S) {
+  const y0 = P.years[0], y1 = P.years[P.years.length - 1], ys = []; for (let y = y0; y <= y1; y++) ys.push(y);
+  const axis = `<li class="life-axis" aria-hidden="true"><span></span><span></span><span class="life" style="--n:${ys.length}">${ys.map(y => `<b>${y % 100 < 10 ? '’0' : '’'}${y % 100}</b>`).join('')}</span><span></span></li>`;
+  const row = t => {
+    const [name, ai, , id] = D.lib.tracks[t], lastY = dateOf(S.last[t]).getUTCFullYear();
+    const counts = ys.map(y => S.yr.get(t * 100 + y - 2000) || 0), max = Math.max(...counts);
+    const cells = ys.map((y, i) => {
+      const c = counts[i];
+      if (y > lastY) return '<i class="q"></i>';
+      if (!c) return '<i class="z"></i>';
+      return `<i class="d${y === S.peakYear[t] ? ' peak' : ''}" style="--s:${(7 + 17 * Math.sqrt(c / max)).toFixed(1)}px"></i>`;
+    }).join('');
+    const quiet = yearsSince(S.last[t]);
+    const desc = `${fmtInt(S.plays[t])} plays, most in ${S.peakYear[t]}, last in ${monthName(S.last[t])}`;
+    return `<li class="life-row">${img(trackUrl(t), name, 'life-art')}<div class="who"><div><div class="t">${trackLink(t)}</div><div class="a">${artistLink(ai)}</div></div></div>
+      <span class="life" style="--n:${ys.length}" role="img" aria-label="${esc(desc)}">${cells}</span>
+      <span class="life-end"><span class="life-q">${quiet}</span><span class="life-n">${fmtInt(S.plays[t])} plays</span></span>${playBtn('track', id, name + ' by ' + D.lib.artists[ai])}</li>`;
+  };
+  return `<ol class="lifelines">${axis}${tracks.map(row).join('')}</ol>`;
+}
+function yearsSince(t) {
+  const days = (lastT() - t) / 86400;
+  return days >= 700 ? `Quiet ${Math.round(days / 365)} years` : days >= 365 ? 'Quiet a year' : `Quiet ${Math.round(days / 30)} months`;
+}
 function weekBlock() {
   const act = active(), now = new Date(), base = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + RD.weekOffset * 7));
   const startMD = new Date(base.getTime() - ((base.getUTCDay() + 6) % 7) * 864e5); // Monday of that week
@@ -542,12 +597,12 @@ function weekBlock() {
     const d0 = Math.floor(Date.UTC(y, startMD.getUTCMonth(), startMD.getUTCDate()) / 864e5), c = new Map();
     for (let d = d0; d < d0 + 7; d++) for (const p of P.byDay.get(d) || []) if (act[p] && P.k[p] === 0 && P.s[p] >= 30) c.set(P.i[p], (c.get(P.i[p]) || 0) + 1);
     const top = [...c].sort((a, b) => b[1] - a[1]).slice(0, 3);
-    return top.length ? `<div class="week-year"><h3>${y}</h3><ol class="rank-list">${top.map(([t, n]) => songRow(t, `${n} plays that week`)).join('')}</ol></div>` : '';
+    return top.length ? `<li class="week-year"><h3>${y}</h3><ol>${top.map(([t, n], i) => { const [name, ai, , id] = D.lib.tracks[t]; return `<li class="${i ? 'more' : 'lead'}">${id ? `<button class="cover-play" type="button" data-play="track:${esc(id)}" aria-label="Play ${esc(name)}">${img(trackUrl(t), name, 'big')}<span class="cover-btn" aria-hidden="true">${PLAY_SVG}</span></button>` : img(trackUrl(t), name, 'big')}<span class="t">${trackLink(t)}</span><span class="a">${artistLink(ai)}, ${n} plays</span></li>`; }).join('')}</ol></li>` : '';
   }).join('');
   $('#week').innerHTML = `<h2>${label(startMD)} to ${label(endMD)} in past years</h2>
     <p class="sub">What you played most during this same week in each year.</p>
     <div class="toolbar"><button class="btn ghost" id="wprev">Previous week</button><button class="btn ghost" id="wnext">Next week</button>${RD.weekOffset ? '<button class="btn ghost" id="wnow">This week</button>' : ''}</div>
-    <div class="week-grid">${rows || '<p class="muted">Nothing played this week in past years.</p>'}</div>`;
+    ${rows ? `<ol class="week-strip">${rows}</ol>` : '<p class="muted">Nothing played this week in past years.</p>'}`;
   $('#wprev').onclick = () => { RD.weekOffset--; weekBlock(); };
   $('#wnext').onclick = () => { RD.weekOffset++; weekBlock(); };
   const wn = $('#wnow'); if (wn) wn.onclick = () => { RD.weekOffset = 0; weekBlock(); };
@@ -688,15 +743,14 @@ function bingesYear(sy, seasons, sys, focusQ) {
       <p class="sub">${fmtMD(x.start)} to ${fmtMD(x.end)}, ${fmtH(x.secs)} of music.${x.songs[0] ? ` The song of this stretch was ${trackLink(x.songs[0].t)}, played ${fmtInt(x.songs[0].n)} times.` : ''}</p>
       <div class="era-grid">
         <div>${x.songs.length ? `${mixTools(x.songs.slice(0, 30).map(o => o.t), `${subName(x)}, ${fmtMD(x.start)} ${yearOf(x.start)} to ${fmtMD(x.end)} ${yearOf(x.end)}`, `My songs from ${fmtMD(x.start)} to ${fmtMD(x.end)} in ${syLabel(sy)}.`)}
-          ${coverRow(x.songs.slice(0, 3).map(o => o.t), (t, j) => `${fmtInt(x.songs[j].n)} plays`)}
-          <ol class="rank-list">${x.songs.slice(3, 8).map((o, j) => songRow(o.t, `${fmtInt(o.n)} plays`, j + 4)).join('')}</ol>` : '<p class="muted">No song was played enough to stand out.</p>'}</div>
+          ${counters(x.songs.slice(0, 7).map(o => [o.t, o.n]))}` : '<p class="muted">No song was played enough to stand out.</p>'}</div>
         <div><h3>Top artists</h3>${portraits(x.artists.slice(0, 3).map(([a, v]) => ({ a, cap: fmtH(v) })), 'three')}</div>
       </div>
     </section>`).join('')}
     <section class="block" id="seasons">
       <h2>Season by season</h2>
       <p class="sub">The biggest binges of each season of ${syLabel(sy)}.</p>
-      <div class="season-cols">${SEASONS.map((sn, q) => { const s = byK.get(sy * 4 + q); return `<div class="season-col ${focusQ === q ? 'on' : ''}" id="season${q}"><h3 class="slab">${sn}</h3><p class="muted season-m">${SEASON_MONTHS[q]}</p>${s ? `${mixTools(s.songs.slice(0, 30).map(o => o.t), `Binges: ${seasonLabel(s.k)}`, `The songs I could not stop playing in ${seasonLabel(s.k)}.`)}<ol class="rank-list">${s.songs.slice(0, 5).map((o, j) => songRow(o.t, `${fmtInt(o.n)} plays`, j + 1)).join('')}</ol>` : '<p class="muted">No binges this season.</p>'}</div>`; }).join('')}</div>
+      <div class="season-cols">${SEASONS.map((sn, q) => { const s = byK.get(sy * 4 + q); return `<div class="season-col ${focusQ === q ? 'on' : ''}" id="season${q}"><h3 class="slab">${sn}</h3><p class="muted season-m">${SEASON_MONTHS[q]}</p>${s ? `${mixTools(s.songs.slice(0, 30).map(o => o.t), `Binges: ${seasonLabel(s.k)}`, `The songs I could not stop playing in ${seasonLabel(s.k)}.`)}${tallies(s.songs.slice(0, 5).map(o => [o.t, o.n]))}` : '<p class="muted">No binges this season.</p>'}</div>`; }).join('')}</div>
     </section>`;
   if (focusQ != null) requestAnimationFrame(() => jumpTo('season' + focusQ, false));
   view().querySelectorAll('[data-sub]').forEach(a => a.onclick = e => { e.preventDefault(); jumpTo('sub' + a.dataset.sub); });
@@ -877,7 +931,7 @@ function behavior() {
   const st = itemStats(), comp = new Map();
   for (let p = 0; p < P.n; p++) { if (!sc[p] || P.k[p] !== 0) continue; const a = P.artist[p]; let o = comp.get(a); if (!o) comp.set(a, o = [0, 0]); o[0]++; if (P.re[p] === REASON.trackdone) o[1]++; }
   const elig = [...comp].filter(([, o]) => o[0] >= 150).map(([a, o]) => [a, o[1] / o[0], o[0]]);
-  const li = list => rankList(list.map(([a, r, n]) => ({ url: artistUrl(a), title: D.lib.artists[a], titleHtml: artistLink(a), sub: `${fmtInt(n)} plays`, value: pct(r), round: true })));
+  const li = list => meterList(list.map(([a, r, n]) => ({ url: artistUrl(a), title: D.lib.artists[a], titleHtml: artistLink(a), sub: `${fmtInt(n)} plays`, r, value: pct(r), round: true })), true);
   $('#comp-hi').innerHTML = elig.length ? li(elig.slice().sort((a, b) => b[1] - a[1]).slice(0, 8)) : '<p class="muted">Not enough plays.</p>';
   $('#comp-lo').innerHTML = elig.length ? li(elig.slice().sort((a, b) => a[1] - b[1]).slice(0, 8)) : '<p class="muted">Not enough plays.</p>';
 }
@@ -898,7 +952,7 @@ function sessionsBlock() {
   $('#sess').innerHTML = `<p class="lead-text">${fmtInt(ss.length)} sessions. A typical one lasts ${Math.round(med / 60)} minutes${longest[0] ? `, and the longest ran for ${fmtH(longest[0].secs)}` : ''}.</p>
     <div class="grid g2"><div><h3 class="sub-head">How long sessions last</h3><div class="chart" id="c-sl"></div></div>
     <div><h3 class="sub-head">Longest sessions</h3><ol class="rank-list plain">${longest.map(s => `<li><div class="who"><div><div class="t">${fmtDate(s.start)}</div><div class="a">Mostly ${esc(label([...s.art].sort((a, b) => b[1] - a[1])[0][0]))}</div></div></div><span class="v">${fmtH(s.secs)}</span></li>`).join('')}</ol></div></div>
-    <h3 class="sub-head">Songs on repeat</h3><ol class="rank-list">${runs.slice(0, 8).map(r => songRow(r.id, `${r.n} in a row, ${monthName(r.t)}`)).join('')}</ol>`;
+    <h3 class="sub-head">Songs on repeat</h3><ol class="runs">${runs.slice(0, 8).map(r => { const [name, ai, , id] = D.lib.tracks[r.id]; return `<li>${img(trackUrl(r.id), name, 'sm')}<div class="who"><div><div class="t">${trackLink(r.id)}</div><div class="a">${artistLink(ai)}, ${monthName(r.t)}</div></div></div><span class="run" role="img" aria-label="${r.n} plays in a row">${'<i></i>'.repeat(Math.min(r.n, 40))}${r.n > 40 ? '<b>+</b>' : ''}</span><span class="run-n">${r.n}<small> in a row</small></span>${playBtn('track', id, name)}</li>`; }).join('')}</ol>`;
   const shortL = ['<5 min', '5–15', '15–30', '30–60', '1–2 h', '2 h+'], narrow = $('#c-sl').clientWidth < 520;
   barChart($('#c-sl'), { data: buckets.map(([a, b, l], i) => ({ key: i, label: narrow ? shortL[i] : l, full: l, value: lens.filter(v => v >= a && v < b).length })), height: 180, labelEvery: 1 });
 }
@@ -908,8 +962,8 @@ function podsBlock() {
   const ys = [...new Set([...py.keys(), ...by.keys()])].sort().filter(y => (py.get(y) || 0) + (by.get(y) || 0) > 1800);
   const shows = topN(st.shows.secs, 8), books = topN(st.books.secs, 8, j => st.books.secs[j] > 1800);
   $('#pods').innerHTML = `<div class="chart" id="c-pb"></div><div class="grid g2">
-    <div><h3 class="sub-head">Top podcasts</h3>${rankList(shows.map(s => ({ url: showUrl(s), title: L.shows[s], value: fmtH(st.shows.secs[s]) })))}</div>
-    <div><h3 class="sub-head">Top audiobooks</h3>${books.length ? rankList(books.map(b => ({ url: bookUrl(b), title: L.books[b][0], value: fmtH(st.books.secs[b]) }))) : '<p class="muted">None in this period.</p>'}</div></div>`;
+    <div><h3 class="sub-head">Top podcasts</h3>${meterList(shows.map(s => ({ url: showUrl(s), title: L.shows[s], r: st.shows.secs[s] / (st.shows.secs[shows[0]] || 1), value: fmtH(st.shows.secs[s]), kind: 'pod' })))}</div>
+    <div><h3 class="sub-head">Top audiobooks</h3>${books.length ? meterList(books.map(b => ({ url: bookUrl(b), title: L.books[b][0], r: st.books.secs[b] / (st.books.secs[books[0]] || 1), value: fmtH(st.books.secs[b]), kind: 'book' }))) : '<p class="muted">None in this period.</p>'}</div></div>`;
   stackedBars($('#c-pb'), { keys: [{ key: 'p', label: 'Podcasts', color: 'var(--series-2)' }, { key: 'b', label: 'Audiobooks', color: 'var(--series-3)' }], data: ys.map(y => ({ key: y, label: String(y), values: { p: (py.get(y) || 0) / 3600, b: (by.get(y) || 0) / 3600 } })), fmt: v => fmtHnum(v * 3600) + ' h', height: 180 });
 }
 
@@ -1355,8 +1409,8 @@ V.eras = ([aS]) => {
           <h3>Songs that defined it</h3>
           <p class="sub">Played often in this era, and much less at any other time.</p>
           ${mixTools(cur.songs.slice(0, 30).map(s => s.t), `${eraName(cur)} (${yearsText(Math.floor(cur.a / 12), Math.floor(cur.b / 12))})`, `The songs that defined ${eraRange(cur)} in my listening history.`)}
-          ${coverRow(cur.songs.slice(0, 3).map(s => s.t), (t, i) => `${fmtInt(cur.songs[i].n)} plays`)}
-          <ol class="rank-list">${cur.songs.slice(3, 12).map((s, i) => songRow(s.t, `${fmtInt(s.n)} plays`, i + 4)).join('')}</ol>
+          ${frontis(cur.songs[0].t, `${fmtInt(cur.songs[0].n)} plays in this era`)}
+          ${toc(cur.songs.slice(0, 12).map(s => [s.t, fmtInt(s.n), 'plays']))}
         </div>
         <div>
           <h3>Top artists</h3>
@@ -1374,7 +1428,7 @@ V.eras = ([aS]) => {
 function lifeBlock() {
   const L = lifecycles(), sh = EZ.shown;
   const col = (key, title, sub, rows, detail, mixName) => `<div><h3 class="sub-head">${title}</h3><p class="sub">${sub}</p>
-    ${rows.length ? `${mixTools(rows.slice(0, 40).map(r => r.t), mixName, '')}<ol class="rank-list">${rows.slice(0, sh[key]).map(r => songRow(r.t, detail(r))).join('')}</ol>
+    ${rows.length ? `${mixTools(rows.slice(0, 40).map(r => r.t), mixName, '')}${toc(rows.slice(0, sh[key]).map(r => [r.t, detail(r), '']))}
     ${rows.length > sh[key] ? `<button class="btn ghost more" data-life="${key}">Show more</button>` : ''}` : '<p class="muted">None with the current filters.</p>'}</div>`;
   $('#life').innerHTML = `<h2>Lasting favorites and short obsessions</h2>
     <p class="sub">Some songs stay with you for years. Others take over for a few weeks and then disappear.</p>
@@ -1416,8 +1470,8 @@ function monthBlock() {
     <h3 class="month-head">${MONTH[mk % 12]} ${Math.floor(mk / 12)}</h3>
     ${secs ? `<p class="sub">${fmtH(secs)} of music${cmp}.</p>
     <div class="grid g2">
-      <div><h3 class="sub-head">Played most</h3><ol class="rank-list">${top.map(([t, c], i) => songRow(t, `${c} plays`, i + 1)).join('')}</ol></div>
-      <div><h3 class="sub-head">Mostly that month</h3>${only.length ? `<ol class="rank-list">${only.map(([t, c]) => songRow(t, `${c} of ${total[t]} plays ever`)).join('')}</ol>` : '<p class="muted">Nothing stood out.</p>'}
+      <div><h3 class="sub-head">Played most</h3>${toc(top.map(([t, c]) => [t, c, 'plays']))}</div>
+      <div><h3 class="sub-head">Mostly that month</h3>${only.length ? toc(only.map(([t, c]) => [t, `${c} of ${total[t]}`, 'plays ever'])) : '<p class="muted">Nothing stood out.</p>'}
       ${newA.length ? `<h3 class="sub-head">Heard for the first time</h3>${rankList(newA.map(a => ({ url: artistUrl(a), title: D.lib.artists[a], titleHtml: artistLink(a), value: `${fmtH(life[a])} since`, round: true })))}` : ''}</div>
     </div>` : '<p class="muted">No music this month with the current filters.</p>'}`;
   const set = v => { EZ.month = v; monthBlock(); };
@@ -1465,7 +1519,9 @@ V.connections = () => {
     <section class="block" id="c-bridge">
       <h2>Bridge artists</h2>
       <p class="sub">Among your top 150 artists, these sit between groups you rarely play together. They show up most often on the shortest path from one artist to another.</p>
-      ${bridges.length ? portraits(bridges.map(({ a, pair }) => ({ a, cap: pair ? `Links ${artistLink(pair[0])} and ${artistLink(pair[1])}` : '' }))) : '<p class="muted">Not enough listening to find bridges.</p>'}
+      ${bridges.length ? `<ul class="spans">${bridges.map(({ a, pair }) => `<li>${pair ? `<span class="bank">${img(artistUrl(pair[0]), D.lib.artists[pair[0]], 'round')}<span>${artistLink(pair[0])}</span></span>` : '<span></span>'}
+        <span class="bridge">${img(artistUrl(a), D.lib.artists[a], 'round')}<span class="bridge-n">${artistLink(a)}</span></span>
+        ${pair ? `<span class="bank">${img(artistUrl(pair[1]), D.lib.artists[pair[1]], 'round')}<span>${artistLink(pair[1])}</span></span>` : '<span></span>'}</li>`).join('')}</ul>` : '<p class="muted">Not enough listening to find bridges.</p>'}
     </section>
     ${like.length ? `<section class="block" id="c-new">
       <h2>You might like</h2>
@@ -1486,6 +1542,17 @@ V.connections = () => {
   const lm = $('#likeMore'); if (lm) lm.onclick = () => { CX.like += 8; V.connections(); jumpTo('c-new', false); };
   pathBlock(CX.from, CX.to);
 };
+/** Connections' form: a route map. A gold line runs down the page; each artist is a stop, and the songs that
+    carried you from one to the next sit on the line between stops. */
+function routeMap(songs) {
+  const T = D.lib.tracks; let html = '', prev = -1, stop = 0;
+  songs.forEach(s => {
+    const [name, ai, , id] = T[s];
+    if (ai !== prev) { stop++; html += `<li class="stop">${img(artistUrl(ai), D.lib.artists[ai], 'round stop-art')}<span class="stop-n">${artistLink(ai)}</span></li>`; prev = ai; }
+    html += `<li class="leg">${img(trackUrl(s), name, 'sm')}<div class="who"><div><div class="t">${trackLink(s)}</div><div class="a">${esc(D.lib.artists[ai])}</div></div></div>${playBtn('track', id, name + ' by ' + D.lib.artists[ai])}</li>`;
+  });
+  return `<ol class="route">${html}</ol>`;
+}
 function pathBlock(f, t) {
   const out = $('#pathOut');
   if (f === t) { out.innerHTML = '<p class="muted">Pick two different artists.</p>'; return; }
@@ -1495,7 +1562,7 @@ function pathBlock(f, t) {
   out.innerHTML = `<p class="path">${path.map(a => artistLink(a)).join('<span class="arrow" aria-hidden="true"> → </span><span class="sr-only"> then </span>')}</p>
     <p class="sub">${path.length - 2 === 0 ? 'You played these two back to back.' : `${path.length - 2} ${path.length - 2 === 1 ? 'artist' : 'artists'} in between.`} Each pair of songs is one you played back to back.</p>
     ${mixTools(songs, `From ${A[f]} to ${A[t]}`, `A path from ${A[f]} to ${A[t]} through my listening history.`)}
-    <ol class="rank-list">${songs.map((s, i) => songRow(s, '', i + 1)).join('')}</ol>`;
+    ${routeMap(songs)}`;
 }
 
 // ---------------- What's hidden
@@ -1560,10 +1627,17 @@ V.friends = ([fid]) => {
   const pick = others.length > 1 ? `<nav class="picker" aria-label="Friend">${others.map(o => `<a class="${o === fr ? 'on' : ''}" href="#/friends/${esc(o.id)}">${esc(o.name)}</a>`).join('')}</nav>` : '';
   const pct = Math.round(P2.match * 100);
   const word = pct >= 60 ? 'Practically the same playlist' : pct >= 40 ? 'Lots in common' : pct >= 20 ? 'Some real overlap' : 'Mostly different worlds';
-  const sharedPortraits = portraits(P2.shared.slice(0, 12).map(x => ({ img: x.a[5] || x.b[5], name: x.a[0], nameHtml: friendArtistLink(x.a[0]), cap: `You ${hrs(x.a[1])} · ${nm} ${hrs(x.b[1])}` })), 'three');
-  const songRows = P2.songs.slice(0, 10).map(x => ({ url: x.a[6] || x.b[6], title: x.a[0], titleHtml: friendTrackLink(x.a[0], x.a[1]), sub: x.a[1], subHtml: friendArtistLink(x.a[1]), value: `${fmtInt(x.a[3])} · ${fmtInt(x.b[3])}`, play: playBtn('track', x.a[5] || x.b[5], x.a[0] + ' by ' + x.a[1]) }));
-  const firstRows = (list, who) => list.slice(0, 6).map(x => ({ url: x.a[5] || x.b[5], round: true, title: x.a[0], titleHtml: friendArtistLink(x.a[0]), sub: who === 'me' ? `You: ${shortDate(x.a[3])}, ${fr.name}: ${shortDate(x.b[3])}` : `${fr.name}: ${shortDate(x.b[3])}, you: ${shortDate(x.a[3])}`, value: yearsBetween(x.a[3], x.b[3]) + ' earlier' }));
-  const recent = fr.recent.tracks.slice(0, 6).map(t => ({ url: t[4], title: t[0], titleHtml: friendTrackLink(t[0], t[1]), sub: t[1], subHtml: friendArtistLink(t[1]), value: hrs(t[2]), play: playBtn('track', t[3], t[0] + ' by ' + t[1]) }));
+  // signatures page forms: mirrored bars (you on the left, your friend on the right), a race line, stacked club bars
+  const mirror = (rows, unit, nameOf, artOf, round) => { const max = Math.max(1, ...rows.map(r => Math.max(r[0], r[1]))); return `<div class="mirror-head" aria-hidden="true"><span>You</span><span></span><span>${nm}</span></div><ol class="mirror">${rows.map(r => `<li>
+      <span class="mv">${unit(r[0])}</span><span class="mb l"><i style="width:${(r[0] / max * 100).toFixed(1)}%"></i></span>
+      <span class="mn">${img(artOf(r), '', round ? 'round' : '')}<span class="mt">${nameOf(r)}</span></span>
+      <span class="mb r"><i style="width:${(r[1] / max * 100).toFixed(1)}%"></i></span><span class="mv">${unit(r[1])}</span></li>`).join('')}</ol>`; };
+  const sharedMirror = mirror(P2.shared.slice(0, 12).map(x => [x.a[1], x.b[1], x]), h => hrs(h), r => friendArtistLink(r[2].a[0]), r => r[2].a[5] || r[2].b[5], true);
+  const songMirror = mirror(P2.songs.slice(0, 10).map(x => [x.a[3], x.b[3], x]), n => fmtInt(n), r => `${friendTrackLink(r[2].a[0], r[2].a[1])} <small>${esc(r[2].a[1])}</small> ${playBtn('track', r[2].a[5] || r[2].b[5], r[2].a[0])}`, r => r[2].a[6] || r[2].b[6], false);
+  const race = (list, mine) => { if (!list.length) return '<p class="muted">None yet.</p>'; const lo = Date.parse(P2.startOK), hi = Math.max(Date.parse(me.to), Date.parse(fr.to)), x = d => ((Date.parse(d) - lo) / (hi - lo) * 100).toFixed(1);
+    return `<ol class="race">${list.slice(0, 6).map(r => { const a = r.a[3], b = r.b[3], first = mine ? a : b, second = mine ? b : a;
+      return `<li>${img(r.a[5] || r.b[5], r.a[0], 'sm round')}<div class="who"><div><div class="t">${friendArtistLink(r.a[0])}</div><div class="a">${yearsBetween(a, b)} ahead</div></div></div>
+      <span class="track" role="img" aria-label="${mine ? 'You' : esc(fr.name)} first played them in ${shortDate(first)}, ${mine ? esc(fr.name) : 'you'} in ${shortDate(second)}"><span class="gap" style="left:${x(first)}%;width:${(x(second) - x(first)).toFixed(1)}%"></span><b class="first${x(first) < 20 ? ' edge' : ''}" style="left:${x(first)}%"><em>${shortDate(first)}</em></b><b class="second${x(second) > 82 ? ' edge' : ''}" style="left:${x(second)}%"><em>${shortDate(second)}</em></b></span></li>`; }).join('')}</ol>`; };
   const years = [...new Set([...Object.keys(me.year_top), ...Object.keys(fr.year_top)])].sort().reverse();
   const yearHours = (p, y) => Object.entries(p.months).filter(([m]) => m.startsWith(y)).reduce((s, [, h]) => s + h, 0);
   const blend = [];
@@ -1582,19 +1656,20 @@ V.friends = ([fid]) => {
       <div><h2>You and ${nm}</h2><p class="sub">${word}. You share ${fmtInt(P2.shared.length)} artists you've each played for half an hour or more, and ${fmtInt(P2.songs.length)} of your most played songs. The match compares how much time you each gave every artist.</p></div>
     </section>
     <nav class="jump" aria-label="On this page"><a href="#f-art" data-to="f-art">Artists you share</a><a href="#f-songs" data-to="f-songs">Songs you share</a><a href="#f-first" data-to="f-first">Who found them first</a><a href="#f-now" data-to="f-now">${nm} right now</a><a href="#f-shelf" data-to="f-shelf">From ${nm}'s shelf</a><a href="#f-years" data-to="f-years">Year by year</a>${clubTop.length ? '<a href="#f-club" data-to="f-club">The club</a>' : ''}</nav>
-    <section class="block" id="f-art"><h2>Artists you both love</h2><p class="sub">Sorted by the smaller of your two totals, so the top ones are big for both of you.</p>${P2.shared.length ? sharedPortraits : '<p class="muted">No artists in common yet.</p>'}</section>
-    <section class="block" id="f-songs"><h2>Songs you both played</h2><p class="sub">From each of your 400 most played songs. Plays: yours · ${nm}'s.</p>${songRows.length ? rankList(songRows) : '<p class="muted">None of your most played songs overlap.</p>'}
+    <section class="block" id="f-art"><h2>Artists you both love</h2><p class="sub">Hours each of you gave them. Sorted by the smaller of the two, so the top ones are big for both of you.</p>${P2.shared.length ? sharedMirror : '<p class="muted">No artists in common yet.</p>'}</section>
+    <section class="block" id="f-songs"><h2>Songs you both played</h2><p class="sub">Plays each, from each of your 400 most played songs.</p>${P2.songs.length ? songMirror : '<p class="muted">None of your most played songs overlap.</p>'}
       ${mixToolsIds(blend, `${PERSON.name} + ${fr.name}`, `A blend of the songs ${PERSON.name} and ${fr.name} both play, plus each one's favorites`)}</section>
     <section class="block" id="f-first"><h2>Who found them first</h2><p class="sub">Of the ${P2.top.length} artists you share most that you each first played after ${shortDate(P2.startOK)} (when both histories are running), you played ${P2.meFirst.length} first and ${nm} played ${P2.frFirst.length} first.</p>
-      <div class="grid g2"><div><h3 class="slab">You were first</h3>${P2.meFirst.length ? rankList(firstRows(byGap(P2.meFirst, 'a', 'b'), 'me')) : '<p class="muted">None yet.</p>'}</div>
-      <div><h3 class="slab">${nm} was first</h3>${P2.frFirst.length ? rankList(firstRows(byGap(P2.frFirst, 'b', 'a'), 'fr')) : '<p class="muted">None yet.</p>'}</div></div></section>
-    <section class="block" id="f-now"><h2>${nm}'s current obsession</h2><p class="sub">The last 30 days of ${nm}'s history (up to ${fmtDate(Date.parse(fr.to) / 1000)}).</p>${recent.length ? rankList(recent) : '<p class="muted">Nothing in the last 30 days.</p>'}</section>
+      <div class="grid g2"><div><h3 class="slab">You were first</h3>${race(byGap(P2.meFirst, 'a', 'b'), true)}</div>
+      <div><h3 class="slab">${nm} was first</h3>${race(byGap(P2.frFirst, 'b', 'a'), false)}</div></div></section>
+    <section class="block" id="f-now"><h2>${nm}'s current obsession</h2><p class="sub">The last 30 days of ${nm}'s history (up to ${fmtDate(Date.parse(fr.to) / 1000)}).</p>${fr.recent.tracks.length ? `<ul class="now-wall">${fr.recent.tracks.slice(0, 5).map(t => `<li>${t[3] ? `<button class="cover-play" type="button" data-play="track:${esc(t[3])}" aria-label="Play ${esc(t[0])}">${img(t[4], t[0], 'big')}<span class="cover-btn" aria-hidden="true">${PLAY_SVG}</span></button>` : img(t[4], t[0], 'big')}<span class="t">${friendTrackLink(t[0], t[1])}</span><span class="a">${friendArtistLink(t[1])}, ${hrs(t[2])}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing in the last 30 days.</p>'}</section>
     <section class="block" id="f-shelf"><h2>From ${nm}'s shelf</h2><p class="sub">${nm}'s favorite artists you've never played.</p>${P2.theirs.length ? portraits(P2.theirs.map(a => ({ img: a[5], name: a[0], nameHtml: `<a href="${esc(spotifySearch(a[0]))}" target="_blank" rel="noopener">${esc(a[0])}</a>`, cap: `${nm}: ${hrs(a[1])}` })), 'three') : '<p class="muted">You\'ve played every one of them.</p>'}</section>
     <section class="block" id="f-years"><h2>Year by year</h2><p class="sub">Hours of music and each year's top artist.</p>
       <table class="tbl fr-years"><thead><tr><th>Year</th><th class="r">You</th><th>Your top artist</th><th class="r">${nm}</th><th>${nm}'s top artist</th></tr></thead><tbody>
       ${years.map(y => { const a = me.year_top[y], b = fr.year_top[y]; return `<tr><td class="rank">${y}</td><td class="r num">${a ? fmtHnum(yearHours(me, y) * 3600) : '–'}</td><td>${a ? friendArtistLink(a[0][0]) : ''}</td><td class="r num">${b ? fmtHnum(yearHours(fr, y) * 3600) : '–'}</td><td>${b ? friendArtistLink(b[0][0]) : ''}</td></tr>`; }).join('')}
       </tbody></table></section>
-    ${clubTop.length ? `<section class="block" id="f-club"><h2>The club's top artists</h2><p class="sub">Artists more than one of you play, by everyone's hours added up.</p>${rankList(clubTop.map(c => ({ url: c.img, round: true, title: c.name, titleHtml: friendArtistLink(c.name), sub: c.who.sort((x, y) => y[1] - x[1]).map(([n, h]) => `${n} ${fmtH(h * 3600)}`).join(' · '), value: fmtH(c.h * 3600) })))}</section>` : ''}`;
+    ${clubTop.length ? `<section class="block" id="f-club"><h2>The club's top artists</h2><p class="sub">Artists more than one of you play, by everyone's hours added up.</p><ol class="club">${clubTop.map((c, i) => `<li><span class="club-n">${i + 1}</span>${img(c.img, c.name, 'sm round')}<div class="club-body"><div class="club-top"><span class="t">${friendArtistLink(c.name)}</span><span class="club-h">${fmtH(c.h * 3600)}</span></div>
+      <span class="club-bar" role="img" aria-label="${esc(c.who.map(([n, h]) => `${n} ${fmtH(h * 3600)}`).join(', '))}">${c.who.sort((x, y) => y[1] - x[1]).map(([n, h], j) => `<i class="${j % 2 ? 'alt' : ''}" style="flex:${h.toFixed(2)}"><em>${esc(n)} ${fmtH(h * 3600)}</em></i>`).join('')}</span></div></li>`).join('')}</ol></section>` : ''}`;
   view().querySelectorAll('[data-to]').forEach(a => a.onclick = e => { e.preventDefault(); jumpTo(a.dataset.to); });
 };
 V.notfound = () => { view().innerHTML = '<section class="page-intro"><h1>This page does not exist</h1><p><a href="#/">Go to your story</a></p></section>'; };

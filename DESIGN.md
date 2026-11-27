@@ -1,6 +1,6 @@
 ---
 name: Listening History
-description: Ten years of Spotify listening, laid out as a music yearbook.
+description: Friends' Spotify listening histories, each laid out as a music yearbook.
 colors:
   yearbook-navy: "#1d2a5b"
   school-gold: "#f2b632"
@@ -336,7 +336,7 @@ Quiet and confident: square navy slabs or plain words.
 
 ### Inputs / Fields
 - **Search (on the masthead):** white field, no border, square, 9px by 12px; focus is a 3px gold outline flush to the edge.
-- **Page inputs:** no border, a 2px Axis Line underline; focus swaps to a 3px gold underline. Checkboxes and sliders take navy as their accent color.
+- **Page inputs:** no border, a 2px Axis Line underline; focus swaps to a 3px gold underline. The passcode field is the same at 20px, with a 3px navy underline that turns into a 4px gold one on focus. Checkboxes and sliders take navy as their accent color.
 - **Switch:** a 40px by 22px pill track in Axis Line that turns navy when on, with a white knob.
 
 ### Superlative
@@ -350,6 +350,21 @@ The first songs of a list shown as big 1:1 covers in a 4-column grid (3 in eras,
 
 ### Rank List
 Rows with a slab rank number in navy (28px column), small square art, song and artist, and the value pushed to the right in Ink Secondary tabular numerals. Can flow into two columns of five.
+
+### Page Forms
+Every section owns one list form, so no two pages read as the same run of rows. The generic Rank List survives only on artist pages and What's hidden.
+- **Story: Spread.** Year numeral, portrait grid, gold gutter, superlatives (above).
+- **Eras: Contents page.** The pulled volume opens on a frontispiece: one big cover beside "The song of the era" in Gold Ink slab and the title in navy slab, closed by a 6px gold rule. Under it the songs run like a book's contents: slab number, title (800) with the artist in Ink Secondary, a 3px dotted gold leader, then the count set in navy slab where a page number would be, and a play control. Under 600px the leader drops out and the artist wraps under the title.
+- **Rediscover: Lifelines.** Each forgotten song is a row of 72px cover, title and a line of years. Each year shows a navy dot sized by that year's plays (7px to 24px). The peak year is ringed in gold, and years it sat out show as 4px Axis Line ticks. Years since the last play are a 3px dashed gold line, ended by a Gold Ink slab "Quiet 2 years". A year axis in 2-digit years sits above the list on a 3px gold rule. Deep cuts are dealt as a hand of covers, 6 across, some tipped plus or minus 1.5deg, and they straighten when lifted. "Same week in past years" is a sideways strip of year columns, each under a 6px gold rule with a 34px slab year, one lead cover and two small ones.
+- **Binges: Repeat counter.** Covers stamped with a slab play count ("×51", with the × in Gold Ink) on a page-colored notch at the bottom-left corner. The biggest binge takes a 2×2 spot with a 56px to 96px count. Season columns use tallies, where the count is the headline (32px to 40px slab, right aligned) before a small cover and the song.
+- **Connections: Route map.** A 6px gold line runs down the path. Each artist is a 72px round stop, ringed in page color so it sits on the line, with its name in navy slab. Songs hang off the line on 3px dotted gold spurs. Bridge artists are spans: a 132px round bridge artist on a 6px gold line between two 56px round "bank" artists.
+- **Patterns: Meters.** Lists here are measured. A bar in the series color (navy music, orange podcasts, green audiobooks) sits on an Axis Line baseline, with the value in navy slab. The play-to-the-end vs skip lists add a 3px gold mark at 50%. Songs on repeat draw one 10px navy square per play in the streak, up to 40, then a Gold Ink "+".
+- **Friends: Signatures page.**
+  - Shared artists and songs are mirrored bars: you on the left (Series navy), your friend on the right (Spine 2), the artist or song in the middle, and the hours or plays in slab at the outer ends, under a "You / Name" head on a 3px gold rule. On phones the name goes on top and the two bars sit side by side under it.
+  - "Who found them first" is a race: a 6px Grid Line track from the shared start date to today. A navy dot marks the first play, a navy-ringed dot the second, and a gold bar spans the head start. Dates sit under the dots and flip inward at the edges.
+  - A friend's last 30 days is a wall of covers, the top one 2×2.
+  - The club's top artists are stacked bars, one segment per person, alternating Spine and Spine 2 with 3px gaps, and white names inside.
+- **Explore: Index.** The sortable table stays the site's reference index.
 
 ### Now Playing State
 When a song plays, every place it appears on the page gets the Playing Ring (lift plus 4px gold ring, raised 3px), its play control fills gold, and a slab "Now playing" line in Gold Ink is appended to its caption.
