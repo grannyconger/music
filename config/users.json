@@ -16,6 +16,24 @@
       "id": "davis",
       "name": "Davis",
       "status": "live"
+    },
+    {
+      "id": "ariel",
+      "name": "Ariel",
+      "status": "pending",
+      "_note": "Waiting for their Spotify Extended Streaming History export."
+    },
+    {
+      "id": "lexi",
+      "name": "Lexi",
+      "status": "pending",
+      "_note": "Waiting for their Spotify Extended Streaming History export."
+    },
+    {
+      "id": "maria",
+      "name": "Maria",
+      "status": "pending",
+      "_note": "Waiting for their Spotify Extended Streaming History export."
     }
   ]
 }
