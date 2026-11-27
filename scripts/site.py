@@ -57,7 +57,7 @@ def main():
             continue
         name = p['name']
         os.makedirs(d, exist_ok=True)
-        html = render('app.html', V=v, NAME=esc(name), NAME_POSSESSIVE=esc(name + ("'" if name.endswith('s') else "'s")),
+        html = render('app.html', V=v, NAME=esc(name), NAME_POSSESSIVE=esc(name + "'s"),
                       PERSON_JSON=json.dumps({'id': p['id'], 'name': name}, ensure_ascii=False).replace('<', '\\u003c'))
         with open(os.path.join(d, 'index.html'), 'w', encoding='utf-8') as f:
             f.write(html)

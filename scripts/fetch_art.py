@@ -203,25 +203,34 @@ def dz_throttle():  # Deezer allows 50 requests / 5 s; stay well under
         if len(_dz_times) >= 40: time.sleep(5 - (now - _dz_times[0]) + 0.05)
         _dz_times.append(time.time())
 
+FAILED = object()  # a lookup that errored (not a real miss), so re-runs try it again
+
 def deezer_artist(name):
+    """Deezer photo for an exact (normalised) name match. Tries the strict artist:"name" search, then a plain one,
+    since Deezer's search ranks oddly for some names. Returns None for a real miss, FAILED on errors."""
     target = norm(name)
     if not target: return None
-    for attempt in range(4):
-        dz_throttle()
-        try:
-            res = get_json('https://api.deezer.com/search/artist?limit=10&q=' + urllib.parse.quote(f'artist:"{name}"'),
-                           {'User-Agent': 'listening-history-site/1.0'}, tries=3)
-        except urllib.error.HTTPError:
-            return None
-        if res and 'error' in res:  # quota exceeded -> back off
-            time.sleep(5); continue
-        for a in (res or {}).get('data', []):
+    errored = False
+    for q in (f'artist:"{name}"', name):
+        res = None
+        for attempt in range(4):
+            dz_throttle()
+            try:
+                res = get_json('https://api.deezer.com/search/artist?limit=25&q=' + urllib.parse.quote(q),
+                               {'User-Agent': 'listening-history-site/1.0'}, tries=3)
+            except urllib.error.HTTPError:
+                res = None
+            if res and 'error' in res:  # quota exceeded -> back off
+                time.sleep(5); res = None; continue
+            break
+        if res is None:
+            errored = True; continue
+        for a in res.get('data', []):
             pic = a.get('picture_big') or a.get('picture_medium')
             # exact (normalised) name match only; skip Deezer's blank placeholder images
             if norm(a.get('name')) == target and pic and '/artist//' not in pic:
                 return pic
-        return None
-    return None
+    return FAILED if errored else None
 
 def deezer_mode():
     artist_secs = collections.Counter()
@@ -233,6 +242,8 @@ def deezer_mode():
     with ThreadPoolExecutor(4) as ex:
         for a, url in zip(todo, ex.map(lambda a: deezer_artist(lib['artists'][a]), todo)):
             done += 1
+            if url is FAILED:
+                continue
             if url:
                 art['artists'][str(a)] = url; found += 1
             else:

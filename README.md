@@ -39,6 +39,7 @@ scripts/build_data.py           raw export -> build/<id>/{meta,library,plays}.js
 scripts/fetch_art.py            -> build/<id>/art.json
 scripts/fetch_similar.py        -> build/<id>/similar.json
 scripts/pack.py                 build/<id>/ -> docs/data/<id>/{bundle.bin,key.json} (encrypted)
+scripts/social.py               docs/data/social.{bin,keys.json}: encrypted Friends summaries, openable by every live person
 scripts/site.py                 docs/people.json, docs/index.html (picker), docs/<id>/index.html
 templates/                      picker.html and app.html (edit these, not the generated pages)
 docs/                           app.js, lock.js, picker.js, styles.css, 404.html + generated files
@@ -51,17 +52,30 @@ build/                          git-ignored plaintext output
 2. Put the zip in `Spotify History/inbox/<id>/`, then run `python3 scripts/import_exports.py`.
 3. Check `config/users/<id>/settings.json` (home timezone) and their name in `config/users.json`.
 4. Build: `python3 scripts/build_data.py --user <id>`, then `fetch_art.py --user <id>`, then optionally `fetch_similar.py --user <id>`.
-5. Set `"status": "live"`, then run `python3 scripts/pack.py --user <id>` (it prints their new passcode) and `python3 scripts/site.py`.
+5. Set `"status": "live"`, then run `python3 scripts/pack.py --user <id>` (it prints their new passcode), `python3 scripts/social.py` (Friends data for everyone) and `python3 scripts/site.py`.
 6. Preview (below), commit, push. Send them the link and passcode.
 7. For Save to Spotify, add them as a user of the Spotify app (Development Mode allows 5).
 
 ## Rebuilding after a new export
 
-Same as above: import it, then build, fetch, pack, site. Devices stay signed in unless the passcode changes.
+Same as above: import it, then build, fetch, pack, social, site. Re-run `social.py` whenever anyone's data or passcode changes. Devices stay signed in unless the passcode changes.
 Changing a passcode in `config/passcodes.local.json` and re-running `pack.py` signs everyone out of that page.
 
 Preview: `cd docs && python3 -m http.server 8000 --bind 127.0.0.1` → http://127.0.0.1:8000 (use 127.0.0.1, not
 localhost, so Spotify login works). The old address coachw.club/listening-history redirects to `/music/brian/`.
+
+## Friends
+
+Every signed-in person gets a **Friends** page comparing them with everyone else. It shows:
+- taste match
+- shared artists and songs, with a blend playlist
+- who found an artist first (only counting the years when both histories exist)
+- each friend's last 30 days
+- their favorites you've never played
+- year by year
+- the club's top artists
+
+It is built from summaries only: artists with 30+ minutes, the top 400 songs, monthly hours. It never includes single plays or times. Each person's default filters are applied first.
 
 ## Cleaning applied by the build
 

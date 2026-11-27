@@ -105,8 +105,30 @@ const Lock = (() => {
     let plain;
     try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.subarray(4, 16) }, key, buf.subarray(16)); }
     catch (e) { forget(id, true); throw new LockError('key', 'The saved passcode no longer opens this page. Enter it again.'); }
-    const text = await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    return gunzipJSON(plain);
+  }
+  async function gunzipJSON(buf) {
+    const text = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
     return JSON.parse(text);
+  }
+
+  /** Friends data (data/social.bin): its key K is wrapped with each signed-in person's key. null if this person isn't in it yet. */
+  async function openSocial(id) {
+    const key = await validKey(id);
+    if (!key) throw new LockError('key', 'Enter your passcode again to see your friends.');
+    const kr = await fetchOK(BASE + 'data/social.keys.json?t=' + Date.now(), 'the friends data');
+    const j = await kr.json(), w = j.keys && j.keys[id];
+    if (!w) return null;
+    let K;
+    try { K = await crypto.subtle.importKey('raw', await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64.from(w.iv) }, key, b64.from(w.ct)), { name: 'AES-GCM' }, false, ['decrypt']); }
+    catch (e) { throw new LockError('format', 'The friends data is out of date. Reload in a minute.'); }
+    const r = await fetchOK(BASE + 'data/social.bin?v=' + (j.build || ''), 'the friends data');
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (String.fromCharCode(...buf.subarray(0, 4)) !== MAGIC) throw new LockError('format', 'The friends data is in a format this version can\'t read. Reload the page.');
+    let plain;
+    try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.subarray(4, 16) }, K, buf.subarray(16)); }
+    catch (e) { throw new LockError('format', 'The friends data is out of date. Reload in a minute.'); }
+    return gunzipJSON(plain);
   }
 
   /** Renders the passcode form into el. Calls done(key) after a correct code. */
@@ -138,6 +160,6 @@ const Lock = (() => {
   }
   function escapeHTML(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-  return { BASE, supported, people, info, validKey, unlock, open, forget, prompt, LockError, storageOK,
+  return { BASE, supported, people, info, validKey, unlock, open, openSocial, forget, prompt, LockError, storageOK,
     last: () => ls.get('music:last'), setLast: id => ls.set('music:last', id), clearLast: () => ls.del('music:last') };
 })();

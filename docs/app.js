@@ -1192,7 +1192,10 @@ function newArtistList(items) {
 // ---------------- playlists: save to Spotify or copy links
 const MIX = new Map(); let mixSeq = 0;
 function mixTools(tracks, name, description) {
-  const ids = [...new Set(tracks)].map(t => D.lib.tracks[t][3]).filter(Boolean);
+  return mixToolsIds([...new Set(tracks)].map(t => D.lib.tracks[t][3]), name, description);
+}
+function mixToolsIds(rawIds, name, description) {
+  const ids = [...new Set(rawIds.filter(Boolean))];
   if (ids.length < 2) return '';
   const id = 'mix' + (++mixSeq); MIX.set(id, { ids, name, description });
   const canSave = !!D.meta.spotify_client_id;
@@ -1504,10 +1507,100 @@ V.hidden = () => {
       ${rankList([...per[i].values()].sort((a, b) => b.s - a.s).slice(0, 10).map(o => { const pl = playLabel(o.p); return { url: pl.url, title: pl.title, sub: pl.sub, value: `${fmtInt(o.n)} plays` }; }))}</section>`).join('');
 };
 
+// ---------------- Friends: how your listening lines up with everyone else's (data/social.bin, summaries only)
+let SOCIAL = null, socialLoading = null;
+function loadSocial() {
+  if (!socialLoading) socialLoading = Lock.openSocial(PERSON.id).then(d => { SOCIAL = d || { people: [] }; }).catch(e => { socialLoading = null; throw e; });
+  return socialLoading;
+}
+const fold = x => String(x || '').trim().toLowerCase();
+const shortDate = d => { const [y, m] = d.split('-'); return `${MON[+m - 1]} ${y}`; };
+const myArtistIdx = () => memo('myArtistIdx', () => { const m = new Map(); D.lib.artists.forEach((n, i) => { if (!m.has(fold(n))) m.set(fold(n), i); }); return m; }, false);
+const myTrackIdx = () => memo('myTrackIdx', () => { const m = new Map(); D.lib.tracks.forEach((t, i) => { const k = fold(t[0]) + '\u0000' + fold(D.lib.artists[t[1]]); if (!m.has(k)) m.set(k, i); }); return m; }, false);
+function friendArtistLink(name) { const i = myArtistIdx().get(fold(name)); return i != null ? artistLink(i) : `<a href="${esc(spotifySearch(name))}" target="_blank" rel="noopener">${esc(name)}</a>`; }
+function friendTrackLink(title, artist) { const i = myTrackIdx().get(fold(title) + '\u0000' + fold(artist)); return i != null ? trackLink(i) : esc(title); }
+/** Everything two people share, computed once per pair */
+function pairStats(me, fr) {
+  return memo('pair:' + fr.id, () => {
+    const A = new Map(me.artists.map(a => [fold(a[0]), a])), B = new Map(fr.artists.map(a => [fold(a[0]), a]));
+    // taste match: cosine similarity of square-rooted hours, so a few giant favorites don't decide everything
+    let dot = 0, na = 0, nb = 0;
+    for (const [k, a] of A) { const x = Math.sqrt(a[1]); na += x * x; const b = B.get(k); if (b) dot += x * Math.sqrt(b[1]); }
+    for (const b of B.values()) nb += b[1];
+    const match = na && nb ? dot / Math.sqrt(na * nb) : 0;
+    const shared = [...A.keys()].filter(k => B.has(k)).map(k => ({ a: A.get(k), b: B.get(k) })).sort((x, y) => Math.min(y.a[1], y.b[1]) - Math.min(x.a[1], x.b[1]));
+    const TA = new Map(me.tracks.map(t => [fold(t[0]) + '\u0000' + fold(t[1]), t])), TB = new Map(fr.tracks.map(t => [fold(t[0]) + '\u0000' + fold(t[1]), t]));
+    const songs = [...TA.keys()].filter(k => TB.has(k)).map(k => ({ a: TA.get(k), b: TB.get(k) })).sort((x, y) => Math.min(y.a[3], y.b[3]) - Math.min(x.a[3], x.b[3]));
+    // only fair races: both first plays come after both histories had been running for 90 days
+    const startOK = new Date(Math.max(Date.parse(me.from), Date.parse(fr.from)) + 90 * 864e5).toISOString().slice(0, 10);
+    const top = shared.filter(x => x.a[3] >= startOK && x.b[3] >= startOK).slice(0, 60), meFirst = top.filter(x => x.a[3] < x.b[3]), frFirst = top.filter(x => x.b[3] < x.a[3]);
+    const mine = new Set(D.lib.artists.map(fold));
+    const theirs = fr.artists.filter(a => !mine.has(fold(a[0]))).slice(0, 12);
+    return { match, shared, songs, top, meFirst, frFirst, theirs, startOK };
+  }, false);
+}
+// biggest head start first: how long before the other person `first` played the artist
+const byGap = (list, first, other) => [...list].sort((x, y) => (Date.parse(y[other][3]) - Date.parse(y[first][3])) - (Date.parse(x[other][3]) - Date.parse(x[first][3])));
+const yearsBetween = (d1, d2) => { const days = Math.abs(new Date(d2) - new Date(d1)) / 864e5; return days >= 365 ? `${(days / 365).toFixed(days >= 3650 ? 0 : 1)} years` : days >= 60 ? `${Math.round(days / 30)} months` : `${Math.round(days)} days`; };
+
+V.friends = ([fid]) => {
+  if (!SOCIAL) {
+    view().innerHTML = `<section class="page-intro"><h1>Friends</h1><p class="muted">Opening your friends' listening</p></section>`;
+    loadSocial().then(() => { if (/^#\/friends/.test(location.hash)) route(); })
+      .catch(e => { if (/^#\/friends/.test(location.hash)) view().innerHTML = `<section class="page-intro"><h1>Friends</h1><p>${esc(e.message)}</p><p><button class="btn" type="button" onclick="route()">Try again</button></p></section>`; });
+    return;
+  }
+  const me = SOCIAL.people.find(p => p.id === PERSON.id), others = SOCIAL.people.filter(p => p.id !== PERSON.id);
+  if (!me || !others.length) {
+    view().innerHTML = `<section class="page-intro"><h1>Friends</h1><p>Friends appear here once they join. When someone else's listening history is added, you'll see how your music lines up.</p></section>`;
+    return;
+  }
+  const fr = others.find(p => p.id === fid) || others[0], P2 = pairStats(me, fr), nm = esc(fr.name);
+  const hrs = h => fmtH(h * 3600);
+  const pick = others.length > 1 ? `<nav class="picker" aria-label="Friend">${others.map(o => `<a class="${o === fr ? 'on' : ''}" href="#/friends/${esc(o.id)}">${esc(o.name)}</a>`).join('')}</nav>` : '';
+  const pct = Math.round(P2.match * 100);
+  const word = pct >= 60 ? 'Practically the same playlist' : pct >= 40 ? 'Lots in common' : pct >= 20 ? 'Some real overlap' : 'Mostly different worlds';
+  const sharedPortraits = portraits(P2.shared.slice(0, 12).map(x => ({ img: x.a[5] || x.b[5], name: x.a[0], nameHtml: friendArtistLink(x.a[0]), cap: `You ${hrs(x.a[1])} · ${nm} ${hrs(x.b[1])}` })), 'three');
+  const songRows = P2.songs.slice(0, 10).map(x => ({ url: x.a[6] || x.b[6], title: x.a[0], titleHtml: friendTrackLink(x.a[0], x.a[1]), sub: x.a[1], subHtml: friendArtistLink(x.a[1]), value: `${fmtInt(x.a[3])} · ${fmtInt(x.b[3])}`, play: playBtn('track', x.a[5] || x.b[5], x.a[0] + ' by ' + x.a[1]) }));
+  const firstRows = (list, who) => list.slice(0, 6).map(x => ({ url: x.a[5] || x.b[5], round: true, title: x.a[0], titleHtml: friendArtistLink(x.a[0]), sub: who === 'me' ? `You: ${shortDate(x.a[3])}, ${fr.name}: ${shortDate(x.b[3])}` : `${fr.name}: ${shortDate(x.b[3])}, you: ${shortDate(x.a[3])}`, value: yearsBetween(x.a[3], x.b[3]) + ' earlier' }));
+  const recent = fr.recent.tracks.slice(0, 6).map(t => ({ url: t[4], title: t[0], titleHtml: friendTrackLink(t[0], t[1]), sub: t[1], subHtml: friendArtistLink(t[1]), value: hrs(t[2]), play: playBtn('track', t[3], t[0] + ' by ' + t[1]) }));
+  const years = [...new Set([...Object.keys(me.year_top), ...Object.keys(fr.year_top)])].sort().reverse();
+  const yearHours = (p, y) => Object.entries(p.months).filter(([m]) => m.startsWith(y)).reduce((s, [, h]) => s + h, 0);
+  const blend = [];
+  P2.songs.slice(0, 30).forEach(x => blend.push(x.a[5] || x.b[5]));
+  me.tracks.slice(0, 10).forEach(t => blend.push(t[5])); fr.tracks.slice(0, 10).forEach(t => blend.push(t[5]));
+  // the club: everyone's hours added up
+  const club = new Map();
+  SOCIAL.people.forEach(p => p.artists.forEach(a => { const k = fold(a[0]); const c = club.get(k) || { name: a[0], img: a[5], h: 0, who: [] }; c.h += a[1]; c.who.push([p.name, a[1]]); if (!c.img) c.img = a[5]; club.set(k, c); }));
+  const clubTop = [...club.values()].filter(c => c.who.length > 1).sort((a, b) => b.h - a.h).slice(0, 10);
+
+  view().innerHTML = `
+    <section class="page-intro"><h1>Friends</h1><p>How your listening lines up with ${SOCIAL.people.length > 2 ? 'everyone else\'s' : nm + '\'s'}. Everyone signed in to this site sees these summaries. Single plays and times stay private to each person.</p></section>
+    ${pick}
+    <section class="block fr-match">
+      <p class="fr-pct num">${pct}<span>%</span></p>
+      <div><h2>You and ${nm}</h2><p class="sub">${word}. You share ${fmtInt(P2.shared.length)} artists you've each played for half an hour or more, and ${fmtInt(P2.songs.length)} of your most played songs. The match compares how much time you each gave every artist.</p></div>
+    </section>
+    <nav class="jump" aria-label="On this page"><a href="#f-art" data-to="f-art">Artists you share</a><a href="#f-songs" data-to="f-songs">Songs you share</a><a href="#f-first" data-to="f-first">Who found them first</a><a href="#f-now" data-to="f-now">${nm} right now</a><a href="#f-shelf" data-to="f-shelf">From ${nm}'s shelf</a><a href="#f-years" data-to="f-years">Year by year</a>${clubTop.length ? '<a href="#f-club" data-to="f-club">The club</a>' : ''}</nav>
+    <section class="block" id="f-art"><h2>Artists you both love</h2><p class="sub">Sorted by the smaller of your two totals, so the top ones are big for both of you.</p>${P2.shared.length ? sharedPortraits : '<p class="muted">No artists in common yet.</p>'}</section>
+    <section class="block" id="f-songs"><h2>Songs you both played</h2><p class="sub">From each of your 400 most played songs. Plays: yours · ${nm}'s.</p>${songRows.length ? rankList(songRows) : '<p class="muted">None of your most played songs overlap.</p>'}
+      ${mixToolsIds(blend, `${PERSON.name} + ${fr.name}`, `A blend of the songs ${PERSON.name} and ${fr.name} both play, plus each one's favorites`)}</section>
+    <section class="block" id="f-first"><h2>Who found them first</h2><p class="sub">Of the ${P2.top.length} artists you share most that you each first played after ${shortDate(P2.startOK)} (when both histories are running), you played ${P2.meFirst.length} first and ${nm} played ${P2.frFirst.length} first.</p>
+      <div class="grid g2"><div><h3 class="slab">You were first</h3>${P2.meFirst.length ? rankList(firstRows(byGap(P2.meFirst, 'a', 'b'), 'me')) : '<p class="muted">None yet.</p>'}</div>
+      <div><h3 class="slab">${nm} was first</h3>${P2.frFirst.length ? rankList(firstRows(byGap(P2.frFirst, 'b', 'a'), 'fr')) : '<p class="muted">None yet.</p>'}</div></div></section>
+    <section class="block" id="f-now"><h2>${nm}'s current obsession</h2><p class="sub">The last 30 days of ${nm}'s history (up to ${fmtDate(Date.parse(fr.to) / 1000)}).</p>${recent.length ? rankList(recent) : '<p class="muted">Nothing in the last 30 days.</p>'}</section>
+    <section class="block" id="f-shelf"><h2>From ${nm}'s shelf</h2><p class="sub">${nm}'s favorite artists you've never played.</p>${P2.theirs.length ? portraits(P2.theirs.map(a => ({ img: a[5], name: a[0], nameHtml: `<a href="${esc(spotifySearch(a[0]))}" target="_blank" rel="noopener">${esc(a[0])}</a>`, cap: `${nm}: ${hrs(a[1])}` })), 'three') : '<p class="muted">You\'ve played every one of them.</p>'}</section>
+    <section class="block" id="f-years"><h2>Year by year</h2><p class="sub">Hours of music and each year's top artist.</p>
+      <table class="tbl fr-years"><thead><tr><th>Year</th><th class="r">You</th><th>Your top artist</th><th class="r">${nm}</th><th>${nm}'s top artist</th></tr></thead><tbody>
+      ${years.map(y => { const a = me.year_top[y], b = fr.year_top[y]; return `<tr><td class="rank">${y}</td><td class="r num">${a ? fmtHnum(yearHours(me, y) * 3600) : '–'}</td><td>${a ? friendArtistLink(a[0][0]) : ''}</td><td class="r num">${b ? fmtHnum(yearHours(fr, y) * 3600) : '–'}</td><td>${b ? friendArtistLink(b[0][0]) : ''}</td></tr>`; }).join('')}
+      </tbody></table></section>
+    ${clubTop.length ? `<section class="block" id="f-club"><h2>The club's top artists</h2><p class="sub">Artists more than one of you play, by everyone's hours added up.</p>${rankList(clubTop.map(c => ({ url: c.img, round: true, title: c.name, titleHtml: friendArtistLink(c.name), sub: c.who.sort((x, y) => y[1] - x[1]).map(([n, h]) => `${n} ${fmtH(h * 3600)}`).join(' · '), value: fmtH(c.h * 3600) })))}</section>` : ''}`;
+  view().querySelectorAll('[data-to]').forEach(a => a.onclick = e => { e.preventDefault(); jumpTo(a.dataset.to); });
+};
 V.notfound = () => { view().innerHTML = '<section class="page-intro"><h1>This page does not exist</h1><p><a href="#/">Go to your story</a></p></section>'; };
 
 // ================================================================ chrome: router, player, search, filters
-const NAV = [['story', 'Story'], ['eras', 'Eras'], ['rediscover', 'Rediscover'], ['binges', 'Binges'], ['connections', 'Connections'], ['explore', 'Explore'], ['patterns', 'Patterns']];
+const NAV = [['story', 'Story'], ['eras', 'Eras'], ['rediscover', 'Rediscover'], ['binges', 'Binges'], ['connections', 'Connections'], ['explore', 'Explore'], ['patterns', 'Patterns'], ['friends', 'Friends']];
 const ALIASES = { '': 'story', overview: 'story', wrapped: 'story', library: 'explore', covers: 'explore', trends: 'patterns', habits: 'patterns', sessions: 'patterns', discovery: 'patterns', podcasts: 'patterns', onthisday: 'rediscover', binge: 'binges', timeline: 'binges', excluded: 'hidden', era: 'eras', lifecycles: 'eras', paths: 'connections', discover: 'connections' };
 // in-app history, so song and artist pages can offer a Back link to the screen you came from
 const HIST = [];
