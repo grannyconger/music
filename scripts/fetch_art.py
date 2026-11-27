@@ -65,6 +65,7 @@ def seed_from_others():
                     art.get('artists_nomatch', {}).pop(str(j), None) if kind == 'artists' else None
     if got:
         print('Reused from other people: ' + ', '.join(f'{n} {k}' for k, n in got.items()))
+        json.dump(art, open(ART, 'w'), separators=(',', ':'))  # saved now, so a publish can use it before lookups finish
 seed_from_others()
 
 # listening seconds per album / track / show / book, to prioritise and pick representatives
