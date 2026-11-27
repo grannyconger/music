@@ -2,7 +2,8 @@
   "_help": "Per-person build settings. The raw export is found automatically: the newest ../exports/<id>/extended-* folder (set raw_data_dir, relative to the repo root, to override). home_timezone is used for home plays and VPN/unknown-country plays. publish_countries/publish_devices control whether trip, country and device data are written.",
   "home_timezone": "America/New_York",
   "country_timezones": {
-    "US": "America/New_York"
+    "US": "America/New_York",
+    "RU": "Europe/Moscow"
   },
   "vpn_countries": [],
   "vpn_detection": {
