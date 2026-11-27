@@ -36,8 +36,7 @@
     {
       "id": "luke",
       "name": "Luke",
-      "status": "pending",
-      "_note": "Waiting for his Spotify Extended Streaming History export."
+      "status": "live"
     }
   ]
 }
