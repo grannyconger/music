@@ -1,0 +1,16 @@
+{
+  "_help": "Per-person build settings. The raw export is found automatically: the newest ../exports/<id>/extended-* folder (set raw_data_dir, relative to the repo root, to override). home_timezone is used for home plays and VPN/unknown-country plays. publish_countries/publish_devices control whether trip, country and device data are written.",
+  "home_timezone": "America/New_York",
+  "country_timezones": {
+    "US": "America/New_York"
+  },
+  "vpn_countries": [],
+  "vpn_detection": {
+    "_help": "Plays from vpn_countries are always treated as VPN (home timezone, excluded from trips). If auto is true, other short non-US runs with US plays within window_minutes on both sides are also treated as VPN (off by default: it misfires at trip edges).",
+    "auto": false,
+    "window_minutes": 90,
+    "max_run_hours": 12
+  },
+  "publish_countries": false,
+  "publish_devices": false
+}

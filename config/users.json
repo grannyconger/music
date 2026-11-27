@@ -11,6 +11,12 @@
       "name": "Brady",
       "status": "pending",
       "_note": "Waiting for Extended Streaming History (only Account Data so far). Confirm home_timezone before building."
+    },
+    {
+      "id": "davis",
+      "name": "Davis",
+      "status": "pending",
+      "_note": "Waiting for his Spotify Extended Streaming History export."
     }
   ]
 }
