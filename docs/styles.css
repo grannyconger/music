@@ -998,3 +998,7 @@ body.locked #nav, body.locked .search, body.locked #filtersBtn { display: none; 
 .chat-note { margin-top: 24px; font-size: 15px; color: var(--text-secondary); max-width: var(--measure); }
 .chat-note .btn.ghost { font-size: 15px; padding: 4px 0; margin-left: 8px; }
 @media (prefers-reduced-motion: reduce) { .chat-status::after { animation: none; content: "..."; } }
+.chat-left { font-size: 16px; color: var(--text-secondary); padding-bottom: 12px; border-bottom: 3px solid var(--gold); margin-bottom: 4px; }
+.chat-left:empty { display: none; }
+.chat-left b { font-family: var(--slab); font-weight: 400; font-size: 26px; color: var(--navy-ink); margin-right: 2px; font-variant-numeric: tabular-nums; }
+.chat-left.none b { color: var(--excluded); }

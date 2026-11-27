@@ -5,6 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 DAILY_QUESTIONS = "30"
+TIMEZONE = "America/New_York"
 ALLOWED_ORIGINS = "https://coachw.club,http://127.0.0.1:8000"
 
 # Created with: npx wrangler kv namespace create USAGE  (then paste the id here)

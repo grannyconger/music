@@ -1760,6 +1760,13 @@ const CHAT_TOOLS = {
     for (let p = 0; p < P.n; p++) { if (!sc[p]) continue; hour[P.hour[p]] += P.s[p]; dow[P.dow[p]] += P.s[p]; mon[P.mon[p]] += P.s[p]; }
     return { period: year ? String(year) : 'all time', hours_by_hour_of_day: Array.from(hour, (v, h) => ({ hour: hourLabel(h), hours: hrs1(v) })), hours_by_weekday: Array.from(dow, (v, i) => ({ day: DOW[i], hours: hrs1(v) })), hours_by_month: Array.from(mon, (v, i) => ({ month: MON[i], hours: hrs1(v) })) };
   },
+  repeats({ year }) {
+    const sc = scope(year ? String(year) : 'all'), runs = []; let cur = null;
+    for (let p = 0; p < P.n; p++) { if (!sc[p] || P.k[p] !== 0) continue; if (cur && cur.id === P.i[p]) { cur.n++; cur.end = P.t[p]; } else { if (cur && cur.n >= 5) runs.push(cur); cur = { id: P.i[p], n: 1, t: P.t[p], end: P.t[p] }; } }
+    if (cur && cur.n >= 5) runs.push(cur); runs.sort((a, b) => b.n - a.n);
+    return { rule: 'A streak breaks when any other song plays, even a quick skip. Podcasts in between do not break it.', period: year ? String(year) : 'all time',
+      streaks: runs.slice(0, 12).map(r => ({ ...songOut(r.id), in_a_row: r.n, date: dstr(r.t), from: fmtTime(r.t), to: fmtTime(r.end) })) };
+  },
   eras() {
     return { eras: erasData().map(e => ({ era: eraName(e), dates: eraRange(e), hours: hrs1(e.secs), top_artists: e.artists.slice(0, 5).map(([a, x]) => ({ artist: D.lib.artists[a], hours: hrs1(x) })), defining_songs: e.songs.slice(0, 5).map(o => ({ ...songOut(o.t), plays: o.n })) })) };
   },
@@ -1808,7 +1815,7 @@ async function friendId(name) {
   const f = PEOPLE_LIVE.find(p => fold(p.name) === fold(name) || p.id === fold(name));
   return f ? f : null;
 }
-const TOOL_STATUS = { overview: 'Reading your big picture', top_items: 'Counting your top plays', artist: 'Looking up an artist', song: 'Looking up a song', search: 'Searching your library', day: 'Opening that day', habits: 'Checking when you listen', eras: 'Reading your eras', binges: 'Finding your binges', friends: 'Comparing with friends' };
+const TOOL_STATUS = { overview: 'Reading your big picture', top_items: 'Counting your top plays', artist: 'Looking up an artist', song: 'Looking up a song', search: 'Searching your library', day: 'Opening that day', habits: 'Checking when you listen', eras: 'Reading your eras', repeats: 'Counting your streaks', binges: 'Finding your binges', friends: 'Comparing with friends' };
 async function runTool(b) {
   const fn = CHAT_TOOLS[b.name];
   if (!fn || !b.input || typeof b.input !== 'object') return { type: 'tool_result', tool_use_id: b.id, content: 'Unknown tool or bad input.', is_error: true };
@@ -1858,8 +1865,8 @@ async function chatSend(question) {
       let r, j;
       try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: PERSON.id, name: PERSON.name, proof, messages: apiMessages() }) }); j = await r.json().catch(() => ({})); }
       catch (e) { throw new Error('Couldn\'t reach the chat. Check your connection and try again.'); }
-      if (!r.ok) throw Object.assign(new Error(j.error || `The chat had a problem (${r.status}).`), { code: j.code });
-      if (j.remaining != null) CHAT.remaining = j.remaining;
+      if (!r.ok) { if (j.code === 'cap') { CHAT.remaining = 0; if (j.cap) CHAT.cap = j.cap; } throw Object.assign(new Error(j.error || `The chat had a problem (${r.status}).`), { code: j.code }); }
+      if (j.remaining != null) { CHAT.remaining = j.remaining; if (j.cap) CHAT.cap = j.cap; }
       CHAT.messages.push({ role: 'assistant', content: j.content }); chatSave(); chatRender();
       if (j.stop_reason === 'refusal') { CHAT.messages.push({ role: 'note', text: 'Claude couldn\'t answer that one. Try asking another way.' }); break; }
       if (j.stop_reason !== 'tool_use') break;
@@ -1880,13 +1887,27 @@ async function chatSend(question) {
   chatSave(); chatStatus(''); CHAT.busy = false; chatRender(); chatFoot();
   const go = $('#chatGo'); if (go) go.disabled = false;
 }
-function chatFoot() { const f = $('#chatLeft'); if (f) f.textContent = CHAT.remaining != null ? `${CHAT.remaining} questions left today.` : ''; }
+function chatFoot() {
+  const f = $('#chatLeft'); if (!f) return;
+  if (CHAT.remaining == null) { f.textContent = ''; return; }
+  const cap = CHAT.cap || 30;
+  f.innerHTML = `<b>${CHAT.remaining}</b> of ${cap} questions left today. Resets at 11:59 pm.`;
+  f.classList.toggle('none', CHAT.remaining === 0);
+  const go = $('#chatGo'); if (go && !CHAT.busy) go.disabled = CHAT.remaining === 0;
+}
+async function chatCount() {
+  try {
+    const r = await fetch(window.CHAT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: PERSON.id, proof: await Lock.chatProof(PERSON.id), status: true }) });
+    const j = await r.json(); if (r.ok) { CHAT.remaining = j.remaining; CHAT.cap = j.cap; chatFoot(); }
+  } catch (e) { /* offline: the count shows after the next answer */ }
+}
 V.ask = () => {
   chatLoad();
   if (!window.CHAT_URL) { view().innerHTML = `<section class="page-intro"><h1>Ask</h1><p>Chat about your listening is being set up. Check back soon.</p></section>`; return; }
   const ideas = ['What was my song of the summer in 2021?', 'Which artist have I loved the longest?', 'When in the day do I listen the most?', 'Which of my friends has the closest taste to mine?', 'What was I playing on New Year\'s Eve 2019?'];
   view().innerHTML = `<section class="page-intro"><h1>Ask</h1><p>Ask anything about your listening. Claude looks the answer up in your history.</p></section>
     <section class="chat">
+      <p class="chat-left" id="chatLeft" role="status"></p>
       <ol class="chat-log" id="chatLog" aria-live="polite"></ol>
       <p class="chat-status" id="chatStatus" role="status" hidden></p>
       <form class="chat-form" id="chatForm">
@@ -1895,9 +1916,9 @@ V.ask = () => {
         <button class="btn" id="chatGo" type="submit">Ask</button>
       </form>
       <div class="chat-ideas"><span>Try:</span>${ideas.map(q => `<button type="button" class="btn ghost" data-idea="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-      <p class="chat-note">Your questions, and the facts from your history needed to answer them, are sent to Claude by Anthropic. Friends' data is summaries only. <span id="chatLeft"></span> <button type="button" class="btn ghost" id="chatNew">Start over</button></p>
+      <p class="chat-note">Your questions, and the facts from your and your friends' histories needed to answer them, are sent to Claude by Anthropic. <button type="button" class="btn ghost" id="chatNew">Start over</button></p>
     </section>`;
-  chatRender(); chatFoot();
+  chatRender(); chatFoot(); chatCount();
   const inp = $('#chatIn');
   $('#chatForm').onsubmit = e => { e.preventDefault(); const q = inp.value; inp.value = ''; chatSend(q); };
   inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatForm').requestSubmit(); } });
