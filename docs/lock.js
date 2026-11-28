@@ -7,6 +7,9 @@
      data/<id>/bundle.bin  "LHB1" | iv(12) | AES-256-GCM( gzip( JSON ) )
    Key = PBKDF2-SHA256(passcode trimmed + lowercased, salt, iter). The derived key (never the passcode)
    is remembered in localStorage as music:key:<id>; music:last is the last person opened on this device. */
+// Always use https on the real site: GitHub Pages also answers on plain http, but passcodes and Spotify's
+// login (which only accepts the https return address) need https. Local testing (127.0.0.1, localhost) is left alone.
+if (location.protocol === 'http:' && !/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)) location.replace('https:' + location.href.slice(5));
 const Lock = (() => {
   const script = document.currentScript;
   const BASE = new URL('./', script ? script.src : location.href).pathname; // site root, e.g. /music/ (or / locally)
