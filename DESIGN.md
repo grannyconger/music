@@ -364,6 +364,11 @@ Every section owns one list form, so no two pages read as the same run of rows. 
   - "Who found them first" is a race: a 6px Grid Line track from the shared start date to today. A navy dot marks the first play, a navy-ringed dot the second, and a gold bar spans the head start. Dates sit under the dots and flip inward at the edges.
   - A friend's last 30 days is a wall of covers, the top one 2×2.
   - The club's top artists are ranked by each person's share of their own listening, averaged, so a long history can't outvote a short one. Each bar's length is relative to the top artist, with one segment per person (alternating Spine and Spine 2, 3px gaps). A caption under the bar gives each person's share and hours, keyed by small squares in the same colors.
+- **Friends > Everyone: Scoreboard.** This is the Friends landing tab when three or more people are live, with a year picker (All time plus each year).
+  - "When everyone listens" is a clock: one strip of 24 hour squares (and 7 weekday squares) per person, shaded Seq 0 to 6 by that hour's share of the person's own listening. Each person's peak square is ringed in gold. An "Everyone" row in navy slab, under a 3px gold rule, averages those shares.
+  - Superlatives are award plates: a 6px gold top rule, a Gold Ink uppercase title, the winner in 30px navy slab, and a one-line caption.
+  - The standings are ranked boards, one per stat, three across: a slab title on a 3px gold rule, a short note, and rows of slab rank, name and slab value over an 8px bar on Grid Line. The leader's bar is Series navy, the others Seq 3, and the viewer's row is "You" with a gold bar.
+  - A * in Gold Ink marks a year the history only partly covers.
 - **Explore: Index.** The sortable table stays the site's reference index.
 
 ### Now Playing State

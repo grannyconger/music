@@ -47,10 +47,11 @@ def summarize(pid, name):
     t_secs, t_plays, t_first = collections.Counter(), collections.Counter(), {}
     month = collections.Counter(); year_art = collections.defaultdict(collections.Counter)
     grid = [[0.0] * 24 for _ in range(7)]
-    rows = []
+    rows = []; pod = collections.Counter()
     t = 0
     for dt, s, k, i, x in zip(pl['t'], pl['s'], pl['k'], pl['i'], pl['x']):
         t += dt
+        if k == 1 and not (x & mask) and s > 0: pod[datetime.fromtimestamp(t, timezone.utc).year] += s
         if k != 0 or (x & mask) or s <= 0: continue
         ai = T[i][1]
         rows.append((t, s, i, ai))
@@ -81,7 +82,60 @@ def summarize(pid, name):
         'grid': [[round(v / 3600, 1) for v in row] for row in grid],
         'recent': {'artists': [[A[ai], h(s), aurl(ai)] for ai, s in rec_a.most_common(8)],
                    'tracks': [[T[i][0], A[T[i][1]], h(s), T[i][3] or None, turl(i)] for i, s in rec_t.most_common(8)]},
+        'stats': crew_stats(rows, pod, T, A),
     }
+
+
+def crew_stats(rows, pod, T, A):
+    """Big-number stats for the Everyone page, all time ('all') and per calendar year. Times are wall-clock local.
+    A play counts when it ran 30 s or more; shorter starts count as skips. Days = days the history covers."""
+    first_art, first_song = {}, {}
+    for t, s, i, ai in rows:
+        if s >= 30: first_art.setdefault(ai, t); first_song.setdefault(i, t)
+    t0, t1 = rows[0][0] // 86400, rows[-1][0] // 86400
+    groups = collections.defaultdict(list)
+    for r in rows:
+        groups[str(datetime.fromtimestamp(r[0], timezone.utc).year)].append(r)
+    groups['all'] = rows
+    out = {}
+    for key, rs in groups.items():
+        if key == 'all':
+            lo, hi, pod_s = t0, t1, sum(pod.values())
+        else:
+            y = int(key)
+            lo = max(t0, int(datetime(y, 1, 1, tzinfo=timezone.utc).timestamp()) // 86400)
+            hi = min(t1, int(datetime(y, 12, 31, tzinfo=timezone.utc).timestamp()) // 86400)
+            pod_s = pod.get(y, 0)
+        span = hi - lo + 1
+        secs = 0; plays = skips = 0; songs, artists, albums = collections.Counter(), collections.Counter(), set()
+        day_s = collections.Counter(); hour = [0.0] * 24; dow = [0.0] * 7
+        for t, s, i, ai in rs:
+            secs += s; d = datetime.fromtimestamp(t, timezone.utc)
+            day_s[t // 86400] += s; hour[d.hour] += s; dow[d.weekday()] += s
+            if s >= 30:
+                plays += 1; songs[i] += 1; artists[ai] += s; albums.add(T[i][2])
+            else:
+                skips += 1
+        if not plays: continue
+        streak = best = 0; prev = None
+        for dn in sorted(day_s):
+            streak = streak + 1 if prev is not None and dn == prev + 1 else 1; best = max(best, streak); prev = dn
+        big_d, big_s = max(day_s.items(), key=lambda kv: kv[1])
+        top_song, top_n = songs.most_common(1)[0]
+        in_key = (lambda t: True) if key == 'all' else (lambda t: str(datetime.fromtimestamp(t, timezone.utc).year) == key)
+        out[key] = {
+            'days': span, 'partial': key != 'all' and span < (366 if int(key) % 4 == 0 else 365),
+            'hours': round(secs / 3600, 1), 'pod_hours': round(pod_s / 3600, 1),
+            'plays': plays, 'skips': skips, 'songs': len(songs), 'artists': len(artists), 'albums': len(albums),
+            'new_artists': sum(1 for a, t in first_art.items() if in_key(t)),
+            'new_songs': sum(1 for x, t in first_song.items() if in_key(t)),
+            'active_days': len(day_s), 'streak': best,
+            'big_day': [day(big_d * 86400), round(big_s / 3600, 1)],
+            'top_song': [T[top_song][0], A[T[top_song][1]], top_n],
+            'top10_share': round(sum(s for _, s in artists.most_common(10)) / max(1, sum(artists.values())), 3),
+            'hour': [round(v / 3600, 1) for v in hour], 'dow': [round(v / 3600, 1) for v in dow],
+        }
+    return out
 
 
 def main():
