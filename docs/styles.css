@@ -19,6 +19,8 @@
   --cherry-ink: #c4173f;      /* cherry as text on white (5.0:1) */
   --on-cherry: #ffffff;
   --rule: #151515;            /* rules that separate */
+  --band: #eeebe5;            /* full-width section band, every other section */
+  --band-grid: #d9d5ce; --band-shade: #e2dfd8;
   --mast: #ffffff; --mast-ink: #151515; --mast-muted: #55524e; --mast-rule: #151515;
   --spine: #151515; --spine-2: #8b8782;
   --plate: #151515; --plate-2: #e0234e; /* black and cherry plates that carry white type, the same in both editions */
@@ -47,7 +49,7 @@
     color-scheme: dark;
     --page: #141313; --paper-2: #1e1c1c; --surface-1: #232121;
     --ink: #f3f1ee; --text-primary: #f3f1ee; --text-secondary: #c9c4be; --text-muted: #a09a93;
-    --head: #f3f1ee; --fill: #f3f1ee; --cherry: #ff4a6e; --cherry-ink: #ff7591; --on-cherry: #141313; --rule: #f3f1ee;
+    --head: #f3f1ee; --fill: #f3f1ee; --cherry: #ff4a6e; --cherry-ink: #ff7591; --on-cherry: #141313; --rule: #f3f1ee; --band: #22201f; --band-grid: #3a3735; --band-shade: #2c2a29;
     --mast: #141313; --mast-ink: #f3f1ee; --mast-muted: #c9c4be; --mast-rule: #3a3736;
     --spine: #f3f1ee; --spine-2: #8f8a84;
     --grid: #2e2b2a; --axis: #4a4644;
@@ -61,7 +63,7 @@
   color-scheme: dark;
   --page: #141313; --paper-2: #1e1c1c; --surface-1: #232121;
   --ink: #f3f1ee; --text-primary: #f3f1ee; --text-secondary: #c9c4be; --text-muted: #a09a93;
-  --head: #f3f1ee; --fill: #f3f1ee; --cherry: #ff4a6e; --cherry-ink: #ff7591; --on-cherry: #141313; --rule: #f3f1ee;
+  --head: #f3f1ee; --fill: #f3f1ee; --cherry: #ff4a6e; --cherry-ink: #ff7591; --on-cherry: #141313; --rule: #f3f1ee; --band: #22201f; --band-grid: #3a3735; --band-shade: #2c2a29;
   --mast: #141313; --mast-ink: #f3f1ee; --mast-muted: #c9c4be; --mast-rule: #3a3736;
   --spine: #f3f1ee; --spine-2: #8f8a84;
   --grid: #2e2b2a; --axis: #4a4644;
@@ -182,6 +184,11 @@ main:focus { outline: none; }
 .page-intro h1 { padding-bottom: 14px; background: linear-gradient(var(--cherry), var(--cherry)) left bottom / 96px 6px no-repeat; }
 .page-intro p { margin-top: 18px; font-size: 20px; color: var(--text-secondary); max-width: var(--measure); }
 .block { margin-top: 96px; }
+/* Sections take turns: white page, then a full-width warm band, like a magazine's colored section pages.
+   The band runs edge to edge (box-shadow spread, clipped top and bottom) without causing sideways scroll. */
+#view > section.block:nth-of-type(even), #view > .spread { background: var(--band); box-shadow: 0 0 0 100vmax var(--band); clip-path: inset(0 -100vmax); --grid: var(--band-grid); --paper-2: var(--band-shade); }
+#view > section.block:nth-of-type(even) { padding: 64px 0 72px; }
+#view > .spread { padding-bottom: 72px; }
 .page-intro + .block, .jump + .block { margin-top: 48px; }
 .block > h2 { margin-bottom: 10px; }
 .sub { color: var(--text-secondary); font-size: 17px; margin-bottom: 24px; max-width: var(--measure); }
@@ -363,6 +370,16 @@ details.data-table .tbl { font-size: 15px; }
 .player .btn.icon { color: var(--mast-muted); }
 .player .btn.icon:hover { color: var(--mast-ink); }
 .player-mount { flex: 1; min-width: 0; height: 80px; }
+/* beside the embed: open the song in the Spotify app (iPhone), and on desktop switch to full songs */
+.player-side { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: none; }
+.player-link { background: none; border: 0; padding: 2px 0; font: 700 15px var(--font); color: var(--mast-ink); cursor: pointer; text-decoration: underline; text-decoration-color: var(--cherry); text-underline-offset: 4px; text-decoration-thickness: 2px; white-space: nowrap; }
+.player-link:hover { color: var(--cherry-ink); }
+/* full-song controls (Web Playback SDK): cover, title and artist, play/pause */
+.fp { display: flex; align-items: center; gap: 14px; height: 80px; padding: 0 8px; }
+.fp-art.art { width: 64px; height: 64px; flex: none; object-fit: cover; background: var(--paper-2); }
+.fp-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.fp-txt .t { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-txt .a { font-size: 15px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player iframe { width: 100%; height: 80px; border: 0; display: block; }
 @keyframes rise { from { transform: translate(-50%, 24px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
 .toast { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 55; background: var(--surface-1); box-shadow: var(--lift); border-top: 4px solid var(--rule); padding: 14px 18px; max-width: min(560px, calc(100vw - 32px)); font-size: 17px; }

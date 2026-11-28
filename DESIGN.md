@@ -7,6 +7,10 @@ colors:
   cherry-ink: "#c4173f"
   paper: "#ffffff"
   paper-shade: "#f2f2f0"
+  band: "#eeebe5"
+  band-grid: "#d9d5ce"
+  band-shade: "#e2dfd8"
+  night-band: "#22201f"
   ink-secondary: "#55524e"
   ink-muted: "#6f6b66"
   friend-grey: "#8b8782"
@@ -262,7 +266,11 @@ Square corners everywhere (0px). The only round shapes are functional: play butt
 
 Lines are ink (Cherry only for the active tab underline and focus): 2px for the spread divider, 6px over the songs block, 3px under table headers, 1px under the masthead.
 
+Sections take turns between the white page and a full-width warm **Band** (#eeebe5, night #22201f), running edge to edge, 64px above and 72px below the content. Every Story year sits on the band. Inside a band, Grid Line and Paper Shade darken one step (#d9d5ce, #e2dfd8) so tracks and placeholders still show.
+
 ### Named Rules
+**The Section Band Rule.** Owner's request (2026-11-28): neighboring sections must not share the same white. Bands are full width, never boxed, and alternate with white.
+
 **The No Box Rule.** No element is enclosed on all four sides by a border. Separation is space, a grid, a black rule or a band.
 
 ## Components

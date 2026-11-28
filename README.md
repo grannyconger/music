@@ -139,6 +139,16 @@ Secret is never published. In the Spotify developer dashboard the app needs thes
 accounts added to the app (up to 5) can save; others see a message and can still use **Copy song links**.
 The login is stored in the viewer's browser, and Spotify asks again after its refresh token expires.
 
+**Full songs on desktop (Web Playback SDK).** The player bar has **Play full songs** on computers. It connects
+Spotify with the extra playback scopes (`streaming user-read-email user-read-private user-modify-playback-state`),
+loads Spotify's Web Playback SDK so the page becomes a Spotify device, and plays whole songs with the page's own
+play/pause controls. It needs Spotify Premium, **Web Playback SDK** turned on in the app's dashboard settings, and
+(in Development Mode) the account added under User Management. Without those, it explains why and plays the preview.
+Phones keep the embed, and **Open in Spotify** opens the song in the Spotify app.
+
+**Home Screen.** `docs/manifest.webmanifest` and `docs/icons/` let people add the site to an iPhone or Android
+Home Screen. It then opens full screen with its own icon.
+
 ## Similar artists
 
 `scripts/fetch_similar.py` matches each top artist to a MusicBrainz ID (exact name, high score only), asks

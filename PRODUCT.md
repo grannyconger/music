@@ -34,6 +34,7 @@ The owner's design rules are binding for this site. They were updated on 2026-11
 - Colors: black ink and white program paper with one spot ink, cherry red (#e0234e). Navy and gold are retired. Photos and album art bring the rest of the color. In charts, black means music, orange podcasts and green audiobooks.
 - Type: Archivo (heavy, condensed) for years, headings and labels, Atkinson Hyperlegible Next for everything else.
 - Black rules may separate things. Use them with purpose, not between every item.
+- Sections need visible contrast (owner, 2026-11-28): every other section, and every Story year, sits on a full-width warm grey band. Full-width bands are allowed; boxed tinted panels are still out.
 - Plain, direct language for readers with no background knowledge. Labels give information or instructions, never summaries. No taglines or slogans. No em dashes or semicolons.
 - Avoid: cards and containers with borders, tinted boxes and faded colors, tags and pills, gradient backgrounds, the dark black-and-green "music app" look, dashboard stat tiles (write numbers as sentences), excessive italics, Instrument Serif, negative letter spacing, over-detailed UI or diagrams, verbose text, code breadcrumbs, section numbering, eyebrows (small labels above headings), dithering, ASCII images, squircles, excessive mono fonts, ALL CAPS subtitles, periods in titles.
 - Exception confirmed by the owner: heatmaps may use light-to-dark shading because it carries data.

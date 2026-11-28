@@ -1300,6 +1300,8 @@ async function mixAction(btn) {
 }
 
 // Spotify login with PKCE (no client secret), then create a private playlist and add the songs.
+// Full-song playback on desktop adds the Web Playback SDK scopes (Spotify Premium only).
+const PLAY_SCOPES = 'streaming user-read-email user-read-private user-modify-playback-state';
 const spotify = {
   // One redirect URI for everyone: the site root (https://coachw.club/music/, or http://127.0.0.1:8000/ locally).
   // The root page sends the login result back to the person's page saved in lh-spotify-auth.ret.
@@ -1312,7 +1314,8 @@ const spotify = {
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
     const challenge = btoa(String.fromCharCode(...hash)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     try { sessionStorage.setItem('lh-spotify-auth', JSON.stringify({ verifier, state, pending, hash: location.hash, ret: location.pathname })); } catch (e) { throw new Error('This browser blocks storage, so Spotify login cannot work here.'); }
-    location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({ response_type: 'code', client_id: D.meta.spotify_client_id, scope: 'playlist-modify-private playlist-modify-public', redirect_uri: this.redirect(), code_challenge_method: 'S256', code_challenge: challenge, state });
+    const scope = 'playlist-modify-private playlist-modify-public' + ((pending && pending.fullplay) || this.hasScope('streaming') ? ' ' + PLAY_SCOPES : '');
+    location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({ response_type: 'code', client_id: D.meta.spotify_client_id, scope, redirect_uri: this.redirect(), code_challenge_method: 'S256', code_challenge: challenge, state });
     return new Promise(() => {}); // the page is leaving
   },
   async tokenRequest(params) {
@@ -1320,7 +1323,7 @@ const spotify = {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error('Spotify login failed (' + (j.error_description || j.error || r.status) + ').');
     const old = this.token() || {};
-    const tok = { access: j.access_token, refresh: j.refresh_token || old.refresh, exp: Date.now() + (j.expires_in - 60) * 1000 };
+    const tok = { access: j.access_token, refresh: j.refresh_token || old.refresh, exp: Date.now() + (j.expires_in - 60) * 1000, scope: j.scope || old.scope || '' };
     store.set('lh-spotify', tok); return tok;
   },
   async access() {
@@ -1329,12 +1332,13 @@ const spotify = {
     if (tok && tok.refresh) { try { tok = await this.tokenRequest({ grant_type: 'refresh_token', refresh_token: tok.refresh }); return tok.access; } catch (e) { store.set('lh-spotify', null); } }
     return null;
   },
-  async api(path, body) {
-    const r = await fetch('https://api.spotify.com/v1' + path, { method: 'POST', headers: { Authorization: 'Bearer ' + await this.access(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  hasScope: sc => ((spotify.token() || {}).scope || '').split(' ').includes(sc),
+  async api(path, body, method = 'POST') {
+    const r = await fetch('https://api.spotify.com/v1' + path, { method, headers: { Authorization: 'Bearer ' + await this.access(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (r.status === 401) { store.set('lh-spotify', null); throw Object.assign(new Error('relogin'), { relogin: true }); }
     if (r.status === 403) throw new Error('Spotify refused. Only accounts the site owner has added to the Spotify app can save playlists from this site.');
     if (!r.ok) throw Object.assign(new Error(`Spotify could not save the playlist (error ${r.status}).`), { status: r.status });
-    return r.json().catch(() => ({}));
+    return r.status === 204 ? {} : r.json().catch(() => ({}));
   },
   async save(mix) {
     if (!(await this.access())) return this.login(mix);
@@ -1358,7 +1362,8 @@ const spotify = {
     if (q.has('error')) return toast('Spotify login was cancelled.');
     try {
       await this.tokenRequest({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: this.redirect(), code_verifier: saved.verifier });
-      if (saved.pending) { toast('Saving to Spotify'); const url = await this.save(saved.pending); toast(`Saved "${esc(saved.pending.name)}". <a href="${esc(url)}" target="_blank" rel="noopener">Open it in Spotify</a>`, 12000); }
+      if (saved.pending && saved.pending.fullplay) { FULL.setOn(true); toast('Full songs are on. Press play on any song.', 8000); }
+      else if (saved.pending) { toast('Saving to Spotify'); const url = await this.save(saved.pending); toast(`Saved "${esc(saved.pending.name)}". <a href="${esc(url)}" target="_blank" rel="noopener">Open it in Spotify</a>`, 12000); }
     } catch (e) { toast(esc(e.message), 12000); }
   },
 };
@@ -2107,6 +2112,15 @@ function play(spec) {
   SP.current = spec; markPlaying();
   const dock = $('#player');
   dock.hidden = false; document.body.classList.add('has-player');
+  $('#playerOpen').href = `https://open.spotify.com/${type}/${encodeURIComponent(id)}`;
+  FULL.updateButton();
+  if (FULL.active()) { FULL.play(type, id).catch(e => { toast(esc(e.message), 8000); if (!e.relogin) FULL.setOn(false); embedPlay(spec); }); return; }
+  embedPlay(spec);
+}
+function embedPlay(spec) {
+  const [type, id] = spec.split(':');
+  if (FULL.player) FULL.player.pause().catch(() => {});
+  if (SP.full) { SP.full = false; SP.ctl = null; $('#playerMount').replaceChildren(); }
   const uri = `spotify:${type}:${id}`;
   SP.wantPlay = true;
   if (SP.ctl) { // reuse the player: load the new song, then play once it's ready
@@ -2131,9 +2145,88 @@ function play(spec) {
 }
 function closePlayer() {
   SP.wantPlay = false; SP.pending = null; SP.current = null; markPlaying();
-  if (SP.ctl) SP.ctl.pause(); else $('#playerMount').innerHTML = '';
+  if (FULL.player) FULL.player.pause().catch(() => {});
+  if (SP.full) { SP.full = false; $('#playerMount').innerHTML = ''; }
+  else if (SP.ctl) SP.ctl.pause(); else $('#playerMount').innerHTML = '';
   $('#player').hidden = true; document.body.classList.remove('has-player');
 }
+
+// Full songs on desktop: Spotify's Web Playback SDK makes this page a Spotify device, then the Web API tells it
+// what to play. Needs Spotify Premium and the playback scopes; phones keep the embed and "Open in Spotify".
+const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" width="14" height="14"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>';
+const FULL = {
+  on: false, player: null, ready: null,
+  desktop: () => matchMedia('(hover: hover) and (pointer: fine)').matches && !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent),
+  available: () => !!(D && D.meta && D.meta.spotify_client_id) && FULL.desktop(),
+  active: () => FULL.on && FULL.available() && spotify.hasScope('streaming'),
+  setOn(v) { FULL.on = !!v; store.set('lh-fullplay', FULL.on); FULL.updateButton(); },
+  updateButton() {
+    const b = $('#playerFull'); if (!b) return;
+    b.hidden = !FULL.available();
+    b.textContent = FULL.active() ? 'Use previews' : 'Play full songs';
+    b.title = FULL.active() ? 'Go back to the short previews' : 'Connect Spotify Premium to play whole songs here';
+  },
+  fail: (msg, relogin) => Object.assign(new Error(msg), { relogin: !!relogin }),
+  start() {
+    if (FULL.ready) return FULL.ready;
+    FULL.ready = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(FULL.fail('Spotify\'s player did not start, so this plays a preview instead.')), 15000);
+      const make = () => {
+        const p = new Spotify.Player({ name: 'Listening History', volume: 0.8, getOAuthToken: cb => spotify.access().then(t => cb(t)) });
+        p.addListener('ready', ({ device_id }) => { clearTimeout(timer); resolve(device_id); });
+        p.addListener('account_error', () => reject(FULL.fail('Full songs need Spotify Premium, so this plays a preview instead.')));
+        p.addListener('authentication_error', () => { store.set('lh-spotify', null); reject(FULL.fail('Spotify needs you to connect again. Press Play full songs.')); });
+        p.addListener('initialization_error', () => reject(FULL.fail('This browser cannot play full songs, so this plays a preview instead.')));
+        p.addListener('player_state_changed', st => FULL.render(st));
+        p.connect(); FULL.player = p;
+      };
+      if (window.Spotify && Spotify.Player) make();
+      else {
+        window.onSpotifyWebPlaybackSDKReady = make;
+        const sc = document.createElement('script'); sc.src = 'https://sdk.scdn.co/spotify-player.js';
+        sc.onerror = () => reject(FULL.fail('Spotify\'s player could not load, so this plays a preview instead.'));
+        document.head.append(sc);
+      }
+    });
+    FULL.ready.catch(() => { FULL.ready = null; if (FULL.player) { FULL.player.disconnect(); FULL.player = null; } });
+    return FULL.ready;
+  },
+  mount() {
+    if (SP.full) return;
+    if (SP.ctl) { SP.ctl.pause(); SP.ctl = null; }
+    SP.full = true;
+    $('#playerMount').innerHTML = `<div class="fp"><span class="art fp-art" id="fpArt" aria-hidden="true"></span><div class="fp-txt"><span class="t" id="fpT">Starting Spotify</span><span class="a" id="fpA">Full song</span></div>
+      <button class="play" id="fpToggle" type="button" aria-label="Pause">${PAUSE_SVG}</button></div>`;
+    $('#fpToggle').onclick = () => FULL.player && FULL.player.togglePlay();
+  },
+  render(st) {
+    if (!st || !SP.full) return;
+    const t = st.track_window && st.track_window.current_track; if (!t) return;
+    const im = t.album && t.album.images && t.album.images[0], art = $('#fpArt');
+    if (im && art && art.dataset.src !== im.url) { art.dataset.src = im.url; art.outerHTML = `<img class="art fp-art" id="fpArt" data-src="${esc(im.url)}" src="${esc(im.url)}" alt="">`; }
+    $('#fpT').textContent = t.name; $('#fpA').textContent = t.artists.map(a => a.name).join(', ');
+    const b = $('#fpToggle'); b.innerHTML = st.paused ? PLAY_SVG : PAUSE_SVG; b.setAttribute('aria-label', st.paused ? 'Play' : 'Pause');
+  },
+  async play(type, id) {
+    FULL.mount();
+    if (FULL.player) FULL.player.activateElement();
+    const device = await FULL.start();
+    const uri = `spotify:${type}:${id}`, body = type === 'track' || type === 'episode' ? { uris: [uri] } : { context_uri: uri };
+    const go = () => spotify.api(`/me/player/play?device_id=${encodeURIComponent(device)}`, body, 'PUT');
+    try { await go(); }
+    catch (e) {
+      if (e.relogin) throw FULL.fail('Spotify needs you to connect again. Press Play full songs.', true);
+      if (e.status === 404) { await new Promise(r => setTimeout(r, 1200)); await go(); return; } // the new device can take a moment to register
+      if (e.status === 403 || /refused/i.test(e.message)) throw FULL.fail('Spotify refused. Full songs need Spotify Premium, and only accounts added to the site\'s Spotify app can connect.');
+      throw FULL.fail('Spotify could not play this song here, so this plays a preview instead.');
+    }
+  },
+  async toggle() {
+    if (FULL.active()) { FULL.setOn(false); if (SP.current) play(SP.current); return; }
+    if (spotify.hasScope('streaming') && await spotify.access()) { FULL.setOn(true); if (SP.current) play(SP.current); return; }
+    spotify.login({ fullplay: true });
+  },
+};
 
 // search
 let searchIdx = null;
@@ -2248,6 +2341,8 @@ async function init() {
   });
   document.addEventListener('keydown', e => { if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); s.focus(); } });
   $('#playerClose').onclick = closePlayer;
+  FULL.on = store.get('lh-fullplay', false);
+  $('#playerFull').onclick = () => FULL.toggle().catch(e => toast(esc(e.message), 8000));
   $('#themeBtn').onclick = () => {
     const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.dataset.theme = dark ? 'light' : 'dark';
