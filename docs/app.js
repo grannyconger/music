@@ -148,6 +148,8 @@ const albumUrl = j => D.art.albums[j];
 const trackUrl = ti => albumUrl(D.lib.tracks[ti][2]);
 function artistUrl(ai) { if (D.art.artists[ai]) return D.art.artists[ai]; const a = artistTopAlbum(ai); return a >= 0 ? albumUrl(a) : null; }
 const showUrl = si => D.art.shows[si];
+// a larger copy of the same picture for full-width use (Deezer and Spotify serve bigger sizes at the same path)
+const bigUrl = u => u ? u.replace(/\/\d+x\d+-000000-80-0-0\.jpg$/, '/1000x1000-000000-80-0-0.jpg').replace('ab67616d00001e02', 'ab67616d0000b273') : u;
 const bookUrl = bi => D.art.books[bi];
 const artistLink = ai => `<a href="#/artist/${ai}">${esc(D.lib.artists[ai])}</a>`;
 const trackLink = ti => `<a href="#/track/${ti}">${esc(D.lib.tracks[ti][0])}</a>`;
@@ -495,9 +497,10 @@ function chapter(Y) {
   if (albumSong != null) sups.push(superlative('Album of the year', albumSong, '', true));
   if (newSong != null && newSong !== tt) sups.push(superlative('Best newcomer', newSong, `${fmtH(st.artists.secs[newcomer])} in your first year`));
   const songs = topN(st.tracks.plays, 10);
+  const heroUrl = ta != null ? bigUrl(artistUrl(ta)) : null;
   return `<section class="spread" id="y${Y}" aria-labelledby="h${Y}">
+    <div class="spread-hero">${heroUrl ? `<img src="${esc(heroUrl)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="year" aria-hidden="true">${Y}</div></div>
     <div class="spread-head">
-      <div class="year" aria-hidden="true">${Y}</div>
       <h2 id="h${Y}">${ta != null ? `${artistLink(ta)} was your top artist` : `${Y}`}</h2>
       <p class="spread-lede">${fmtInt(T.total / 3600)} hours of music, ${fmtInt(f.newArtists.length)} artists heard for the first time${f.bestDay ? `, and your biggest day was ${fmtDay(f.bestDay[0]).replace(/, \d+$/, '')} with ${fmtH(f.bestDay[1])}` : ''}.</p>
     </div>
@@ -1679,21 +1682,16 @@ function everyoneView(me, others, yr) {
     const rows = inYear.map(p => [p, val(p)]).filter(r => isFinite(r[1])).sort((a, b) => b[1] - a[1]), max = Math.max(1e-9, ...rows.map(r => r[1]));
     return `<article class="ev-board"><h3>${title}</h3><p class="ev-note">${note}</p><ol>${rows.map(([p, v], i) => `<li${meCls(p)}><span class="ev-n">${i + 1}</span><span class="ev-who">${esc(p.id === PERSON.id ? 'You' : p.name)}${partial(p)}${extra ? `<small>${extra(p)}</small>` : ''}</span><span class="ev-v">${show(v)}</span><span class="ev-bar" aria-hidden="true"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span></li>`).join('')}</ol></article>`;
   };
-  // the clock: each person's share of listening in each hour; the crew row is the average of those shares
+  // each person's share of their own listening by hour and weekday (used by the superlatives)
   const share = arr => { const t = arr.reduce((a, b) => a + b, 0) || 1; return arr.map(v => v / t); };
   const hourSh = new Map(inYear.map(p => [p.id, share(S(p).hour)])), dowSh = new Map(inYear.map(p => [p.id, share(S(p).dow)]));
-  const avg = (m, n) => Array.from({ length: n }, (_, i) => [...m.values()].reduce((s, a) => s + a[i], 0) / m.size);
-  const crewH = avg(hourSh, 24), crewD = avg(dowSh, 7), argmax = a => a.indexOf(Math.max(...a)), argmin = a => a.indexOf(Math.min(...a));
   const sumR = (a, h0, h1) => { let s = 0; for (let h = h0; h < h1; h++) s += a[h]; return s; };
-  const hourName = h => (h % 12 || 12) + (h < 12 ? ' am' : ' pm');
-  const strip = (label, arr, n, cls, labels) => { const mx = Math.max(...arr), pk = argmax(arr);
-    return `<div class="ev-row${cls}"><span class="ev-lab">${label}</span><span class="ev-cells c${n}">${arr.map((v, i) => `<i class="s${Math.min(6, Math.round(v / mx * 6))}${i === pk ? ' pk' : ''}" title="${labels(i)}: ${pct(v)} of ${label === 'Everyone' ? 'the crew\'s' : 'their'} listening"></i>`).join('')}</span></div>`; };
-  const clock = (m, crewArr, n, labels, axis) => `<div class="ev-clock">${inYear.map(p => strip(esc(p.id === PERSON.id ? 'You' : p.name), m.get(p.id), n, p.id === PERSON.id ? ' me' : '', labels)).join('')}${strip('Everyone', crewArr, n, ' crew', labels)}
-    <div class="ev-row ev-axis" aria-hidden="true"><span class="ev-lab"></span><span class="ev-cells c${n}">${axis}</span></div></div>`;
-  const hourAxis = Array.from({ length: 24 }, (_, h) => `<em>${h % 6 === 0 ? hourLabel(h) : ''}</em>`).join('');
-  const dowAxis = DOW.map(d => `<em>${d}</em>`).join('');
-  const peak = argmax(crewH), quiet = argmin(crewH), peakDay = argmax(crewD);
-  // superlatives: who leads which way of listening
+  // superlatives: who leads which way of listening. Each panel shows a photo from the winner's own music:
+  // their top artist for the period (the next one down when that photo is already on the page), or the cover of their most repeated song
+  const shown = new Set(), take = u => { shown.add(u); return u; };
+  const artistPic = p => { const names = isAll ? p.artists.map(a => a[0]) : (p.year_top[Y] || []).map(a => a[0]); const byName = new Map(p.artists.map(a => [fold(a[0]), a[5]]));
+    const pics = names.map(n => byName.get(fold(n))).filter(Boolean); return take(pics.find(u => !shown.has(u)) || pics[0] || null); };
+  const songPic = p => { const s = S(p).top_song, t = p.tracks.find(x => fold(x[0]) === fold(s[0]) && fold(x[1]) === fold(s[1])); return t && t[6] && !shown.has(t[6]) ? take(t[6]) : artistPic(p); };
   const lead = (f, hi = true) => { const r = inYear.map(p => [p, f(p)]).sort((a, b) => hi ? b[1] - a[1] : a[1] - b[1])[0]; return r && r[0]; };
   const nm = p => esc(p.id === PERSON.id ? 'You' : p.name);
   const SUP = [
@@ -1705,8 +1703,10 @@ function everyoneView(me, others, yr) {
     ['Superfan', p => S(p).top10_share, p => `${pct(S(p).top10_share)} of music time on the top 10 artists`],
     ['On repeat', p => S(p).top_song[2], p => `${esc(S(p).top_song[0])}, ${fmtInt(S(p).top_song[2])} plays`],
     ['Marathoner', p => S(p).big_day[1], p => `${dec(S(p).big_day[1])} hours on ${fmtDate(Date.parse(S(p).big_day[0]) / 1000)}`],
-  ].map(([t, f, cap]) => { const p = lead(f); return p ? `<li><span class="ev-sup-t">${t}</span><span class="ev-sup-n">${nm(p)}</span><span class="ev-sup-c">${cap(p)}</span></li>` : ''; }).join('');
-  const yearTable = isAll ? `<section class="block" id="e-years"><h2>Hours, year by year</h2><p class="sub">Music hours each year. The year's top listener is in gold. * means the history covers only part of that year.</p>
+  ].map(([t, f, cap], k) => { const p = lead(f); if (!p) return '';
+    const pic = t === 'On repeat' ? songPic(p) : artistPic(p);
+    return `<li class="sup-panel${k % 3 === 1 ? ' tilt-l' : k % 3 === 2 ? ' tilt-r' : ''}"><figure>${pic ? `<img src="${esc(bigUrl(pic))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span class="sp-award">${t}</span><span class="sp-name">${nm(p)}</span></figure><p class="sp-cap">${cap(p)}</p></li>`; }).join('');
+  const yearTable = isAll ? `<section class="block" id="e-years"><h2>Hours, year by year</h2><p class="sub">Music hours each year. The year's top listener is in red. * means the history covers only part of that year.</p>
     <div class="ev-scroll"><table class="tbl ev-years"><thead><tr><th>Year</th>${all.map(p => `<th class="r">${nm(p)}</th>`).join('')}</tr></thead><tbody>
     ${years.map(y => { const vals = all.map(p => p.stats[y] ? p.stats[y].hours : null), mx = Math.max(...vals.filter(v => v != null));
       return `<tr><td class="rank">${y}</td>${all.map((p, i) => vals[i] == null ? '<td class="r muted">–</td>' : `<td class="r num${vals[i] === mx ? ' top' : ''}">${fmtInt(vals[i])}${p.stats[y].partial ? '*' : ''}</td>`).join('')}</tr>`; }).join('')}
@@ -1718,12 +1718,7 @@ function everyoneView(me, others, yr) {
     ${pick}
     ${yearPick}
     ${inYear.length < all.length ? `<p class="muted">${esc(all.filter(p => !S(p)).map(p => p.name).join(', '))} ${all.length - inYear.length > 1 ? 'have' : 'has'} no history in ${Y}.</p>` : ''}
-    <nav class="jump" aria-label="On this page"><a href="#e-clock" data-to="e-clock">When everyone listens</a><a href="#e-sup" data-to="e-sup">Superlatives</a><a href="#e-boards" data-to="e-boards">The standings</a>${isAll ? '<a href="#e-years" data-to="e-years">Year by year</a>' : ''}</nav>
-    <section class="block" id="e-clock"><h2>When everyone listens</h2>
-      <p class="sub">The crew is most likely to be streaming at <b>${hourName(peak)}</b>, and quietest at ${hourName(quiet)}. The busiest day is <b>${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][peakDay]}</b>. Each square is that hour's share of the person's own listening, darker is more. Each person's peak hour is ringed in gold.</p>
-      <h3 class="slab ev-h3">Hour of the day</h3>${clock(hourSh, crewH, 24, hourName, hourAxis)}
-      <h3 class="slab ev-h3">Day of the week</h3>${clock(dowSh, crewD, 7, i => DOW[i], dowAxis)}
-      <ul class="ev-peaks">${inYear.map(p => `<li><b>${nm(p)}</b> peak ${hourName(argmax(hourSh.get(p.id)))}, ${DOW[argmax(dowSh.get(p.id))]}</li>`).join('')}</ul></section>
+    <nav class="jump" aria-label="On this page"><a href="#e-sup" data-to="e-sup">Superlatives</a><a href="#e-boards" data-to="e-boards">The standings</a>${isAll ? '<a href="#e-years" data-to="e-years">Year by year</a>' : ''}</nav>
     <section class="block" id="e-sup"><h2>Superlatives</h2><p class="sub">Who leads each way of listening${isAll ? '' : ` in ${Y}`}.</p><ul class="ev-sup">${SUP}</ul></section>
     <section class="block" id="e-boards"><h2>The standings</h2><p class="sub">Everyone ranked on each stat${isAll ? ', over their whole history' : ` for ${Y}`}. * means the history covers only part of the year.</p><div class="ev-boards">${M.map(board).join('')}</div></section>
     ${yearTable}`;

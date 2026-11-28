@@ -29,11 +29,11 @@ Static site on GitHub Pages (public, `noindex`). Data is pre-built JSON from `sc
 - Same song across releases counts as one song. Exact duplicate records are removed.
 
 ## Brand Commitments
-The owner's design rules are binding for this site. They were updated on 2026-11-08 for the music yearbook redesign (see DESIGN.md):
-- A music yearbook: each year is a spread with artist portraits and superlatives you can play. Bold and bright, with big type and plenty of open space. Lists open with big album covers so pages never become long runs of identical rows.
-- Two school colors carry the site: navy for fields and headings, gold for rules and highlights. Album art and artist photos bring the rest of the color. In charts, navy means music, orange podcasts and green audiobooks.
-- Type: Alfa Slab One for years and headings, Atkinson Hyperlegible Next for everything else.
-- Gold rules may separate things (spread gutters, section and superlative lines). Use them with purpose, not between every item.
+The owner's design rules are binding for this site. They were updated on 2026-11-28, when the owner replaced the navy-and-gold yearbook with the Tour Program look (see DESIGN.md):
+- It should feel like reading a highly anticipated yearly edition of a magazine: fun, not only informative. Each year opens like a concert program page: the top artist's photo full width, the year on a black plate, a cherry band with the headline. Lists open with big photos and covers so pages never become long runs of identical rows.
+- Colors: black ink and white program paper with one spot ink, cherry red (#e0234e). Navy and gold are retired. Photos and album art bring the rest of the color. In charts, black means music, orange podcasts and green audiobooks.
+- Type: Archivo (heavy, condensed) for years, headings and labels, Atkinson Hyperlegible Next for everything else.
+- Black rules may separate things. Use them with purpose, not between every item.
 - Plain, direct language for readers with no background knowledge. Labels give information or instructions, never summaries. No taglines or slogans. No em dashes or semicolons.
 - Avoid: cards and containers with borders, tinted boxes and faded colors, tags and pills, gradient backgrounds, the dark black-and-green "music app" look, dashboard stat tiles (write numbers as sentences), excessive italics, Instrument Serif, negative letter spacing, over-detailed UI or diagrams, verbose text, code breadcrumbs, section numbering, eyebrows (small labels above headings), dithering, ASCII images, squircles, excessive mono fonts, ALL CAPS subtitles, periods in titles.
 - Exception confirmed by the owner: heatmaps may use light-to-dark shading because it carries data.
