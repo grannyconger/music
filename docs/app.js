@@ -891,13 +891,14 @@ V.track = ([tiS]) => {
 };
 
 // ---------------- Patterns: the big picture
-const PATTERN_SECTIONS = [['p-race', 'Artist race'], ['p-how', 'Play to the end or skip'], ['p-new', 'New music'], ['p-sessions', 'Sessions'], ['p-other', 'Podcasts and books'], ['p-when', 'When you listen']];
+const PATTERN_SECTIONS = [['p-streak', 'Daily streak'], ['p-race', 'Artist race'], ['p-how', 'Play to the end or skip'], ['p-new', 'New music'], ['p-sessions', 'Sessions'], ['p-other', 'Podcasts and books'], ['p-when', 'When you listen']];
 V.patterns = () => {
   const yp = yearPicker(F.year, y => { F.year = y; V.patterns(); });
   view().innerHTML = `
     <section class="page-intro"><h1>Patterns</h1><p>How your listening changed over the years.</p></section>
     <nav class="jump" aria-label="On this page">${PATTERN_SECTIONS.map(([id, l]) => `<a href="#${id}" data-to="${id}">${l}</a>`).join('')}</nav>
     <div class="year-bar"><label class="year-bar-l" for="ySelP">Year shown</label>${yp.html}<select id="ySelP" class="input select year-sel"><option value="all" ${F.year === 'all' ? 'selected' : ''}>All years</option>${storyYears().map(y => `<option value="${y}" ${+F.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+    <section class="block" id="p-streak"><h2>Daily streak</h2><div id="streak"></div></section>
     <section class="block" id="p-race"><h2>Artist race</h2><p class="sub">Total hours per artist, building month by month across every year.</p>
       <div class="toolbar"><button class="btn" id="raceBtn" type="button">Play</button><input type="range" id="raceSlider" min="0" value="0" aria-label="Month"><span id="raceLbl" class="num race-lbl"></span></div>
       <div class="chart" id="race"></div></section>
@@ -911,8 +912,32 @@ V.patterns = () => {
   yp.bind($('.year-bar'));
   $('#ySelP').onchange = e => { F.year = e.target.value === 'all' ? 'all' : +e.target.value; V.patterns(); };
   view().querySelectorAll('[data-to]').forEach(a => a.onclick = e => { e.preventDefault(); jumpTo(a.dataset.to); });
-  race(); behavior(); discovery(); sessionsBlock(); podsBlock(); clockAndSeasons();
+  streakBlock(); race(); behavior(); discovery(); sessionsBlock(); podsBlock(); clockAndSeasons();
 };
+// Days in a row with music (a song played 30 s or more, filters applied). Always over the whole history,
+// counted back from the last day of the export, since that is "now" for this history.
+function streakBlock() {
+  const st = memo('streak', () => {
+    const act = active(), days = new Set();
+    for (let p = 0; p < P.n; p++) if (act[p] && P.k[p] === 0 && P.s[p] >= 30) days.add(P.day[p]);
+    const sorted = [...days].sort((a, b) => a - b);
+    let best = { n: 0, from: 0, to: 0 }, run = 0, from = 0;
+    sorted.forEach((d, i) => { if (i && d === sorted[i - 1] + 1) run++; else { run = 1; from = d; } if (run > best.n) best = { n: run, from, to: d }; });
+    const end = P.day[P.n - 1];
+    let cur = 0; while (days.has(end - cur)) cur++;
+    return { days, best, cur, end };
+  }, false);
+  const { days, best, cur, end } = st, start = end - cur + 1;
+  const W = 8, first = end - ((end % 7 + 10) % 7) - (W - 1) * 7; // the Monday that starts the strip, 8 weeks back
+  const cells = []; for (let d = first; d < first + W * 7; d++) cells.push(d > end ? '<i class="sk-future"></i>' : `<i class="${days.has(d) ? 'on' : ''}${d >= start && cur ? ' cur' : ''}" title="${fmtDay(d)}${days.has(d) ? '' : ': no music'}"></i>`);
+  const isBest = cur && cur === best.n;
+  $('#streak').innerHTML = `<div class="sk">
+    <div class="sk-now"><p class="sk-n num">${fmtInt(cur)}</p><p class="sk-l">${cur === 1 ? 'day' : 'days'} in a row</p>
+      <p class="sub">${cur ? `Music every day since ${fmtDay(start)}, up to the last day in this history (${fmtDay(end)}).${isBest ? ' That ties or sets the record.' : ''}` : `No music on ${fmtDay(end)}, the last day in this history.`}</p></div>
+    <div class="sk-best"><p class="sk-bl">Longest streak</p><p class="sk-bn num">${fmtInt(best.n)} days</p><p class="sk-bd">${fmtDay(best.from)} to ${fmtDay(best.to)}</p></div>
+    <div class="sk-wk"><p class="sk-bl">Last 8 weeks</p><div class="sk-grid" role="img" aria-label="Days with music over the last 8 weeks">${DOW.map(d => `<em>${d[0]}</em>`).join('')}${cells.join('')}</div></div>
+  </div>`;
+}
 function clockAndSeasons() {
   const sc = scope(), grid = Array.from({ length: 7 }, () => new Float64Array(24)), monS = new Float64Array(12); let total = 0;
   for (let p = 0; p < P.n; p++) { if (!sc[p]) continue; grid[P.dow[p]][P.hour[p]] += P.s[p]; monS[P.mon[p]] += P.s[p]; total += P.s[p]; }
