@@ -1,4 +1,20 @@
 {
   "_help": "Rules that mark plays as not personal listening. New people start with none; add rules here when they ask (see Brian's file for every rule type).",
-  "rules": []
+  "rules": [
+    {
+      "id": "asleep_overnight",
+      "label": "Playing while asleep",
+      "description": "Songs that kept playing on their own after your last touch at night (no taps, skips or picks until the morning). Counts from 30 minutes after your last touch, between 11pm and 9am.",
+      "enabled": true,
+      "type": "overnight",
+      "params": {
+        "grace_minutes": 30,
+        "counts_from": "23:00",
+        "last_touch_before": "04:00",
+        "next_touch_after": "05:00",
+        "min_untouched_hours": 3,
+        "stops_at": "09:00"
+      }
+    }
+  ]
 }
