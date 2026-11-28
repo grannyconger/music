@@ -102,6 +102,17 @@ typography:
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.35
+  micro:
+    fontFamily: "Atkinson Hyperlegible Next, system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.3
+  number:
+    fontFamily: "Archivo, Atkinson Hyperlegible Next, sans-serif"
+    fontSize: "32px"
+    fontWeight: 900
+    fontStretch: "72%"
+    lineHeight: 1
 rounded:
   none: "0px"
   full: "9999px"
@@ -215,7 +226,10 @@ Black and white program paper with one spot ink. Photos supply everything else.
 - **Band Headline** (900, 72%, uppercase, clamp(30px, 3.4vw, 48px), 1.0): the year's headline on the cherry band.
 - **Title** (900, 72%, clamp(28px, 3vw, 36px)): section headings.
 - **Display Label** (900, 72% to 75%, 22px to 26px): superlative names, column heads, award bands, the masthead brand (uppercase).
-- **Subhead, Lede, Body, UI, Caption**: Atkinson as before (20px 800, 19px to 22px, 18px, 17px 600, 15px).
+- **Number** (900, 72%, 32px): mid-size figures such as the longest streak and big counters on phones.
+- **Subhead** (Atkinson 800, 20px), **Lede** (Atkinson 400, 20px), **Body** (18px), **UI** (17px 600), **Caption** (15px), **Micro** (13px: chart axis labels, weekday letters, tiny notes only).
+
+The scale has exactly these steps: fixed 13, 15, 17, 18, 20, 24 and 32px, and fluid Year, Display, Headline, Band Headline and Title. New text uses one of them.
 
 ### Named Rules
 **The Display Stamps, Sans Speaks Rule.** Archivo is for years, headings, rank numbers, labels and names on plates. Sentences, captions and controls are always Atkinson.

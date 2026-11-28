@@ -322,7 +322,7 @@ function topArtistsList(st, n = 10) {
 function topSongsList(st, n = 10) {
   return `<ol class="rank-list">${topN(st.tracks.plays, n).map((t, i) => songRow(t, fmtInt(st.tracks.plays[t]) + ' plays', i + 1)).join('')}</ol>`;
 }
-/** Yearbook portrait grid. items: [{a (artist idx) | img, name, nameHtml, cap (html)}] */
+/** Portrait grid. items: [{a (artist idx) | img, name, nameHtml, cap (html)}] */
 function portraits(items, cls = '') {
   return `<ul class="portraits ${cls}">${items.map(it => {
     const url = it.a != null ? artistUrl(it.a) : it.img, name = it.a != null ? D.lib.artists[it.a] : it.name;
@@ -472,7 +472,7 @@ V.story = ([yr]) => {
   const prev = years[i - 1], next = years[i + 1];
   view().innerHTML = `
     <section class="cover-page">
-      <h1>The yearbook of ${years[0]} to ${years[years.length - 1]}</h1>
+      <h1>Your music, ${years[0]} to ${years[years.length - 1]}</h1>
       <p>${fmtInt(T.total / 3600)} hours of music across ${fmtInt(nArtists)} artists. Your first plays go back to ${MONTH[dateOf(T.first).getUTCMonth()]} ${dateOf(T.first).getUTCFullYear()}, and every year from ${years[0]} has its own page.</p>
       <nav class="ribbon" aria-label="Years">${years.map(y => { const f = yearFacts(y), al = f.topAlbum; return `<a href="#/story/${y}" class="${y === Y ? 'on' : ''}" ${y === Y ? 'aria-current="page"' : ''}>${img(al != null ? albumUrl(al) : null, String(y), 'cover')}<span>${y}</span></a>`; }).join('')}</nav>
       <p class="note">${esc(filterNote())}</p>
