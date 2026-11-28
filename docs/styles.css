@@ -1085,3 +1085,12 @@ body.locked #nav, body.locked .search, body.locked #filtersBtn { display: none; 
 .sk-grid i.sk-future { background: none; }
 @media (max-width: 960px) { .sk { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .sk-now { grid-column: 1 / -1; } }
 @media (max-width: 600px) { .sk { grid-template-columns: minmax(0, 1fr); } .sk-n { font-size: 72px; } }
+
+/* Friends: into lately, not shared — a photo, recent hours, and a Gold Ink tag for the other person */
+.lately { list-style: none; margin: 12px 0 0; padding: 0; }
+.lately li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--grid); }
+.lately .art { width: 56px; height: 56px; }
+.lt-body { display: flex; flex-direction: column; min-width: 0; }
+.lt-body .t { font-weight: 800; overflow-wrap: anywhere; } .lt-body .t a { color: var(--ink); }
+.lt-h { font-family: var(--slab); color: var(--navy-ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+.lt-tag { font-size: 14px; color: var(--gold-ink); font-weight: 700; }

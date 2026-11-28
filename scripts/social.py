@@ -7,6 +7,7 @@ the plays their own default filters hide, and keeps only summaries (never single
   - top 400 songs: hours, plays, first day, Spotify id, cover
   - hours per month, top artists per year, hour-of-week grid
   - the last 30 days of their export: top songs and artists ("current obsession")
+  - the last 6 months: artists with 30+ minutes, their hours and how many different weeks (for "Into lately")
 
 Encryption: one random key K encrypts docs/data/social.bin ("LHB1" | iv | AES-GCM(gzip(JSON))).
 K is wrapped (AES-GCM) with each live person's passcode key into docs/data/social.keys.json, so any
@@ -64,8 +65,10 @@ def summarize(pid, name):
         sys.exit(f'error: {pid} has no music plays left after filters')
     end = rows[-1][0]
     rec_a, rec_t = collections.Counter(), collections.Counter()
+    six_s, six_w = collections.Counter(), collections.defaultdict(set)  # last 182 days: hours and distinct weeks per artist
     for t, s, i, ai in rows:
         if t >= end - 30 * 86400: rec_a[ai] += s; rec_t[i] += s
+        if t >= end - 182 * 86400: six_s[ai] += s; six_w[ai].add(t // (7 * 86400))
     aurl = lambda ai: art.get('artists', {}).get(str(ai)) or None
     turl = lambda i: art.get('albums', {}).get(str(T[i][2])) or None
     h = lambda s: round(s / 3600, 2)
@@ -83,6 +86,9 @@ def summarize(pid, name):
         'recent': {'artists': [[A[ai], h(s), aurl(ai)] for ai, s in rec_a.most_common(8)],
                    'tracks': [[T[i][0], A[T[i][1]], h(s), T[i][3] or None, turl(i)] for i, s in rec_t.most_common(8)]},
         'stats': crew_stats(rows, pod, T, A),
+        # artists with 30+ minutes in the last 6 months of this history: [name, hours, distinct weeks, photo]
+        'six': {'from': day(end - 182 * 86400), 'hours': h(sum(six_s.values())),
+                'artists': [[A[ai], h(s), len(six_w[ai]), aurl(ai)] for ai, s in six_s.most_common() if s >= 1800]},
     }
 
 

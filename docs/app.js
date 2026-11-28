@@ -1627,8 +1627,18 @@ function pairStats(me, fr) {
     const top = shared.filter(x => x.a[3] >= startOK && x.b[3] >= startOK).slice(0, 60), meFirst = top.filter(x => x.a[3] < x.b[3]), frFirst = top.filter(x => x.b[3] < x.a[3]);
     const mine = new Set(D.lib.artists.map(fold));
     const theirs = fr.artists.filter(a => !mine.has(fold(a[0]))).slice(0, 12);
-    return { match, shared, songs, top, meFirst, frFirst, theirs, startOK };
+    return { match, shared, songs, top, meFirst, frFirst, theirs, startOK, mineNow: intoLately(me, fr), theirsNow: intoLately(fr, me) };
   }, false);
+}
+/** Artists `a` loves lately that `b` isn't playing. "Loves lately", in a's last 6 months: at least 2 h (or 3% of
+ * a's recent hours if that is less, never under 30 min) spread over 3+ different weeks, ranked by hours.
+ * "Isn't playing": under 30 min in b's own last 6 months. Tagged never really (under 1 h ever) or used to. */
+function intoLately(a, b) {
+  if (!a.six || !b.six) return null;
+  const bar = Math.max(0.5, Math.min(2, a.six.hours * 0.03));
+  const bNow = new Map(b.six.artists.map(x => [fold(x[0]), x[1]])), bEver = new Map(b.artists.map(x => [fold(x[0]), x]));
+  return a.six.artists.filter(x => x[1] >= bar && x[2] >= 3 && (bNow.get(fold(x[0])) || 0) < 0.5)
+    .map(x => { const e = bEver.get(fold(x[0])); return { name: x[0], hours: x[1], weeks: x[2], img: x[3] || (e || [])[5], ever: e && e[1] >= 1 ? e[1] : 0, now: bNow.get(fold(x[0])) || 0 }; }).slice(0, 10);
 }
 // biggest head start first: how long before the other person `first` played the artist
 const byGap = (list, first, other) => [...list].sort((x, y) => (Date.parse(y[other][3]) - Date.parse(y[first][3])) - (Date.parse(x[other][3]) - Date.parse(x[first][3])));
@@ -1755,6 +1765,8 @@ V.friends = ([fid, yr]) => {
   const blend = [];
   P2.songs.slice(0, 30).forEach(x => blend.push(x.a[5] || x.b[5]));
   me.tracks.slice(0, 10).forEach(t => blend.push(t[5])); fr.tracks.slice(0, 10).forEach(t => blend.push(t[5]));
+  const lately = (list, other) => !list.length ? '<p class="muted">Nothing right now. Your recent favorites overlap.</p>' : `<ol class="lately">${list.map(x => `<li>${img(x.img, x.name, 'round')}<div class="lt-body"><span class="t">${friendArtistLink(x.name)}</span>
+      <span class="lt-h">${hrs(x.hours)} over ${x.weeks} weeks</span><span class="lt-tag">${esc(other)}: ${!x.ever ? 'never really played' : `${hrs(x.ever)} all-time, ${x.now ? 'only ' + hrs(x.now) : 'none'} lately`}</span></div></li>`).join('')}</ol>`;
   // the club: everyone's hours added up
   const club = new Map();
   // fair to short and long histories: each artist's share of a person's own music hours, averaged over everyone
@@ -1770,7 +1782,7 @@ V.friends = ([fid, yr]) => {
       <p class="fr-pct num">${pct}<span>%</span></p>
       <div><h2>You and ${nm}</h2><p class="sub">${word}. You share ${fmtInt(P2.shared.length)} artists you've each played for half an hour or more, and ${fmtInt(P2.songs.length)} of your most played songs. The match compares how much time you each gave every artist.</p></div>
     </section>
-    <nav class="jump" aria-label="On this page"><a href="#f-art" data-to="f-art">Artists you share</a><a href="#f-songs" data-to="f-songs">Songs you share</a><a href="#f-first" data-to="f-first">Who found them first</a><a href="#f-now" data-to="f-now">${nm} right now</a><a href="#f-shelf" data-to="f-shelf">From ${nm}'s shelf</a><a href="#f-years" data-to="f-years">Year by year</a>${clubTop.length ? '<a href="#f-club" data-to="f-club">The club</a>' : ''}</nav>
+    <nav class="jump" aria-label="On this page"><a href="#f-art" data-to="f-art">Artists you share</a><a href="#f-songs" data-to="f-songs">Songs you share</a><a href="#f-first" data-to="f-first">Who found them first</a><a href="#f-now" data-to="f-now">${nm} right now</a>${P2.mineNow ? '<a href="#f-lately" data-to="f-lately">Into lately</a>' : ''}<a href="#f-shelf" data-to="f-shelf">From ${nm}'s shelf</a><a href="#f-years" data-to="f-years">Year by year</a>${clubTop.length ? '<a href="#f-club" data-to="f-club">The club</a>' : ''}</nav>
     <section class="block" id="f-art"><h2>Artists you both love</h2><p class="sub">Hours each of you gave them. Sorted by how big a part of each person's listening they are, so the top ones matter to both of you, however long each history is.</p>${P2.shared.length ? sharedMirror : '<p class="muted">No artists in common yet.</p>'}</section>
     <section class="block" id="f-songs"><h2>Songs you both played</h2><p class="sub">Plays each, from each of your 400 most played songs.</p>${P2.songs.length ? songMirror : '<p class="muted">None of your most played songs overlap.</p>'}
       ${mixToolsIds(blend, `${PERSON.name} + ${fr.name}`, `A blend of the songs ${PERSON.name} and ${fr.name} both play, plus each one's favorites`)}</section>
@@ -1778,6 +1790,8 @@ V.friends = ([fid, yr]) => {
       <div class="grid g2"><div><h3 class="slab">You were first</h3>${race(byGap(P2.meFirst, 'a', 'b'), true)}</div>
       <div><h3 class="slab">${nm} was first</h3>${race(byGap(P2.frFirst, 'b', 'a'), false)}</div></div></section>
     <section class="block" id="f-now"><h2>${nm}'s current obsession</h2><p class="sub">The last 30 days of ${nm}'s history (up to ${fmtDate(Date.parse(fr.to) / 1000)}).</p>${fr.recent.tracks.length ? `<ul class="now-wall">${fr.recent.tracks.slice(0, 5).map(t => `<li>${t[3] ? `<button class="cover-play" type="button" data-play="track:${esc(t[3])}" aria-label="Play ${esc(t[0])}">${img(t[4], t[0], 'big')}<span class="cover-btn" aria-hidden="true">${PLAY_SVG}</span></button>` : img(t[4], t[0], 'big')}<span class="t">${friendTrackLink(t[0], t[1])}</span><span class="a">${friendArtistLink(t[1])}, ${hrs(t[2])}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing in the last 30 days.</p>'}</section>
+    ${P2.mineNow ? `<section class="block" id="f-lately"><h2>Into lately, not shared</h2><p class="sub">Artists one of you has really been playing in the last 6 months (hours spread over at least 3 different weeks) that the other has barely touched in their own last 6 months.</p>
+      <div class="grid g2"><div><h3 class="slab">You're into, ${nm} isn't</h3>${lately(P2.mineNow, fr.name)}</div><div><h3 class="slab">${nm}'s into, you aren't</h3>${lately(P2.theirsNow, 'You')}</div></div></section>` : ''}
     <section class="block" id="f-shelf"><h2>From ${nm}'s shelf</h2><p class="sub">${nm}'s favorite artists you've never played.</p>${P2.theirs.length ? portraits(P2.theirs.map(a => ({ img: a[5], name: a[0], nameHtml: `<a href="${esc(spotifySearch(a[0]))}" target="_blank" rel="noopener">${esc(a[0])}</a>`, cap: `${nm}: ${hrs(a[1])}` })), 'three') : '<p class="muted">You\'ve played every one of them.</p>'}</section>
     <section class="block" id="f-years"><h2>Year by year</h2><p class="sub">Hours of music and each year's top artist.</p>
       <table class="tbl fr-years"><thead><tr><th>Year</th><th class="r">You</th><th>Your top artist</th><th class="r">${nm}</th><th>${nm}'s top artist</th></tr></thead><tbody>
