@@ -10,8 +10,7 @@
     {
       "id": "brady",
       "name": "Brady",
-      "status": "pending",
-      "_note": "Waiting for Extended Streaming History (only Account Data so far). Confirm home_timezone before building."
+      "status": "live"
     },
     {
       "id": "davis",
