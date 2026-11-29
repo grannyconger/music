@@ -498,7 +498,7 @@ V.story = ([yr]) => {
   view().innerHTML = `
     <section class="cover-page">
       <h1>Your music, ${years[0]} to ${years[years.length - 1]}</h1>
-      <p>${fmtInt(T.total / 3600)} hours of music across ${fmtInt(nArtists)} artists. Your first plays go back to ${MONTH[dateOf(T.first).getUTCMonth()]} ${dateOf(T.first).getUTCFullYear()}, and every year from ${years[0]} has its own page.</p>
+      <p>${fmtInt(T.total / 3600)} hours of music across ${fmtInt(nArtists)} artists, starting in ${MONTH[dateOf(T.first).getUTCMonth()]} ${dateOf(T.first).getUTCFullYear()}.</p>
       <nav class="ribbon" aria-label="Years">${years.map(y => { const f = yearFacts(y), al = f.topAlbum; return `<a href="#/story/${y}" class="${y === Y ? 'on' : ''}" ${y === Y ? 'aria-current="page"' : ''}>${img(al != null ? albumUrl(al) : null, String(y), 'cover')}<span>${y}</span></a>`; }).join('')}</nav>
       <p class="note">${esc(filterNote())}</p>
     </section>
