@@ -66,7 +66,9 @@ def summarize(pid, name):
     end = rows[-1][0]
     rec_a, rec_t = collections.Counter(), collections.Counter()
     six_s, six_w = collections.Counter(), collections.defaultdict(set)  # last 182 days: hours and distinct weeks per artist
+    two_s = collections.Counter()  # last 24 months: hours per artist (for the club's top artists)
     for t, s, i, ai in rows:
+        if t >= end - CLUB_DAYS * 86400: two_s[ai] += s
         if t >= end - 30 * 86400: rec_a[ai] += s; rec_t[i] += s
         if t >= end - 182 * 86400: six_s[ai] += s; six_w[ai].add(t // (7 * 86400))
     aurl = lambda ai: art.get('artists', {}).get(str(ai)) or None
@@ -87,9 +89,55 @@ def summarize(pid, name):
                    'tracks': [[T[i][0], A[T[i][1]], h(s), T[i][3] or None, turl(i)] for i, s in rec_t.most_common(8)]},
         'stats': crew_stats(rows, pod, T, A),
         # artists with 30+ minutes in the last 6 months of this history: [name, hours, distinct weeks, photo]
+        # the last 24 months of this history: total music hours and [name, hours, photo] for artists with 30+ minutes
+        'two': {'from': day(end - CLUB_DAYS * 86400), 'hours': h(sum(two_s.values())),
+                'artists': [[A[ai], h(s), aurl(ai)] for ai, s in two_s.most_common() if s >= 1800]},
         'six': {'from': day(end - 182 * 86400), 'hours': h(sum(six_s.values())),
                 'artists': [[A[ai], h(s), len(six_w[ai]), aurl(ai)] for ai, s in six_s.most_common() if s >= 1800]},
     }
+
+
+CLUB_DAYS = 730   # the club looks at each person's last 24 months
+CLUB_CAP = 0.20   # no one person can be more than 20% of the club's hours
+
+
+def club_weights(hours):
+    """Scale factors (0-1] per person so nobody is more than CLUB_CAP of the summed hours.
+    Capped people end up at exactly CLUB_CAP of the new total; everyone else counts in full.
+    With too few people for the cap to work (5 or fewer at 20%), everyone counts equally."""
+    ids = [i for i, h in hours.items() if h > 0]
+    if len(ids) * CLUB_CAP <= 1:
+        return {i: (min(hours[j] for j in ids) / hours[i] if hours[i] else 0) for i in hours}
+    capped = set()
+    while True:
+        free = sum(hours[i] for i in ids if i not in capped)
+        total = free / (1 - CLUB_CAP * len(capped))
+        over = [i for i in ids if i not in capped and hours[i] > CLUB_CAP * total]
+        if not over: break
+        capped.add(max(over, key=lambda i: hours[i]))
+    return {i: (CLUB_CAP * total / hours[i] if i in capped else 1.0) if hours[i] else 0 for i in hours}
+
+
+def club(summaries, top=12):
+    """The club's top artists over everyone's last 24 months, with each person's hours capped at 20% of the total."""
+    hours = {p['id']: p['two']['hours'] for p in summaries}
+    w = club_weights(hours)
+    total = sum(hours[i] * w[i] for i in hours) or 1
+    arts = {}
+    for p in summaries:
+        for name, hrs, img in p['two']['artists']:
+            k = name.casefold()
+            c = arts.setdefault(k, {'name': name, 'img': img, 'score': 0.0, 'who': []})
+            c['img'] = c['img'] or img
+            share = hrs * w[p['id']] / total
+            c['score'] += share; c['who'].append([p['name'], hrs, round(share, 5)])
+    ranked = sorted((c for c in arts.values() if len(c['who']) > 1), key=lambda c: -c['score'])[:top]
+    for c in ranked:
+        c['score'] = round(c['score'], 5); c['who'].sort(key=lambda x: -x[2])
+    return {'days': CLUB_DAYS, 'cap': CLUB_CAP, 'hours': round(total, 1),
+            'people': [{'name': p['name'], 'hours': hours[p['id']], 'weight': round(w[p['id']], 4),
+                        'share': round(hours[p['id']] * w[p['id']] / total, 4)} for p in summaries],
+            'artists': ranked}
 
 
 def crew_stats(rows, pod, T, A):
@@ -150,7 +198,9 @@ def main():
     for p in people:
         s = summarize(p['id'], p['name']); summaries.append(s)
         print(f"  {p['name']}: {s['hours']:.0f} h, {len(s['artists'])} artists, {s['from']} to {s['to']}")
-    data = {'v': 1, 'built': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'people': summaries}
+    data = {'v': 1, 'built': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'people': summaries, 'club': club(summaries)}
+    for q in data['club']['people']:
+        print(f"  club, last 24 months: {q['name']} {q['hours']:.0f} h -> {q['share']:.0%}{' (capped)' if q['weight'] < 1 else ''}")
     packed = gzip.compress(json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode(), 9, mtime=0)
     K = secrets.token_bytes(32); iv = secrets.token_bytes(12)
     with open(os.path.join(DOCS_DATA, 'social.bin'), 'wb') as f:

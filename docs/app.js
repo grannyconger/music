@@ -1863,13 +1863,11 @@ V.friends = ([fid, yr]) => {
   me.tracks.slice(0, 10).forEach(t => blend.push(t[5])); fr.tracks.slice(0, 10).forEach(t => blend.push(t[5]));
   const lately = (list, other) => !list.length ? '<p class="muted">Nothing right now. Your recent favorites overlap.</p>' : `<ol class="lately">${list.map(x => `<li>${img(x.img, x.name, 'round')}<div class="lt-body"><span class="t">${friendArtistLink(x.name)}</span>
       <span class="lt-h">${hrs(x.hours)} over ${x.weeks} weeks</span><span class="lt-tag">${esc(other)}: ${!x.ever ? 'never really played' : `${hrs(x.ever)} all-time, ${x.now ? 'only ' + hrs(x.now) : 'none'} lately`}</span></div></li>`).join('')}</ol>`;
-  // the club: everyone's hours added up
-  const club = new Map();
-  // fair to short and long histories: each artist's share of a person's own music hours, averaged over everyone
-  // (a person who doesn't play the artist counts as 0), so ten years of history don't outvote two
-  const N = SOCIAL.people.length, pc = x => (x * 100 >= 10 ? (x * 100).toFixed(0) : (x * 100).toFixed(1)) + '%';
-  SOCIAL.people.forEach(p => p.artists.forEach(a => { const k = fold(a[0]); const c = club.get(k) || { name: a[0], img: a[5], score: 0, who: [] }; const sh = a[1] / (p.hours || 1); c.score += sh / N; c.who.push([p.name, a[1], sh]); if (!c.img) c.img = a[5]; club.set(k, c); }));
-  const clubTop = [...club.values()].filter(c => c.who.length > 1).sort((a, b) => b.score - a.score).slice(0, 10);
+  // the club: everyone's last 24 months of artist hours added up, built by social.py, with nobody counting for more
+  // than 20% of the total (a heavy listener is scaled down to 20%) so one person's taste can't take over the list
+  const pc = x => (x * 100 >= 10 ? (x * 100).toFixed(0) : (x * 100).toFixed(1)) + '%';
+  const CL = SOCIAL.club, clubTop = CL ? CL.artists.slice(0, 10).map(c => ({ name: c.name, img: c.img, score: c.score, who: c.who })) : [];
+  const clubCapped = CL ? CL.people.filter(q => q.weight < 1) : [];
 
   view().innerHTML = `
     <section class="page-intro"><h1>Friends</h1><p>How your listening lines up with ${SOCIAL.people.length > 2 ? 'everyone else\'s' : nm + '\'s'}. Everyone signed in to this site sees these summaries. Single plays and times stay private to each person.</p></section>
@@ -1893,9 +1891,9 @@ V.friends = ([fid, yr]) => {
       <table class="tbl fr-years"><thead><tr><th>Year</th><th class="r">You</th><th>Your top artist</th><th class="r">${nm}</th><th>${nm}'s top artist</th></tr></thead><tbody>
       ${years.map(y => { const a = me.year_top[y], b = fr.year_top[y]; return `<tr><td class="rank">${y}</td><td class="r num">${a ? fmtHnum(yearHours(me, y) * 3600) : '–'}</td><td>${a ? friendArtistLink(a[0][0]) : ''}</td><td class="r num">${b ? fmtHnum(yearHours(fr, y) * 3600) : '–'}</td><td>${b ? friendArtistLink(b[0][0]) : ''}</td></tr>`; }).join('')}
       </tbody></table></section>
-    ${clubTop.length ? `<section class="block" id="f-club"><h2>The club's top artists</h2><p class="sub">Artists more than one of you play. Each artist is ranked by the share of each person's own listening it got, averaged, so everyone counts the same however many years of history they have. The bar shows each person's share.</p><ol class="club">${clubTop.map((c, i) => `<li><span class="club-n">${i + 1}</span>${img(c.img, c.name, 'sm round')}<div class="club-body"><div class="club-top"><span class="t">${friendArtistLink(c.name)}</span><span class="club-h">${pc(c.score)}<small> of the club</small></span></div>
+    ${clubTop.length ? `<section class="block" id="f-club"><h2>The club's top artists</h2><p class="sub">Artists more than one of you play, from everyone's last 24 months added up. Nobody counts for more than ${pc(CL.cap)} of the club's hours${clubCapped.length ? `, so ${listText(clubCapped.map(q => esc(q.name)))} ${clubCapped.length > 1 ? 'are each' : 'is'} scaled down to ${pc(CL.cap)}` : ''}. The bar shows what each person added.</p><ol class="club">${clubTop.map((c, i) => `<li><span class="club-n">${i + 1}</span>${img(c.img, c.name, 'sm round')}<div class="club-body"><div class="club-top"><span class="t">${friendArtistLink(c.name)}</span><span class="club-h">${pc(c.score)}<small> of the club</small></span></div>
       <span class="club-bar" style="width:${(c.score / clubTop[0].score * 100).toFixed(1)}%" aria-hidden="true">${c.who.sort((x, y) => y[2] - x[2]).map(([n, h, sh], j) => `<i class="${j % 2 ? 'alt' : ''}" style="flex:${(sh * 1000).toFixed(3)}"></i>`).join('')}</span>
-      <span class="club-who">${c.who.map(([n, h, sh], j) => `<span class="${j % 2 ? 'alt' : ''}">${esc(n)} ${pc(sh)} <small>(${fmtH(h * 3600)})</small></span>`).join('')}</span></div></li>`).join('')}</ol></section>` : ''}`;
+      <span class="club-who">${c.who.map(([n, h, sh], j) => `<span class="${j % 2 ? 'alt' : ''}">${esc(n)} <small>${fmtH(h * 3600)}</small></span>`).join('')}</span></div></li>`).join('')}</ol></section>` : ''}`;
   view().querySelectorAll('[data-to]').forEach(a => a.onclick = e => { e.preventDefault(); jumpTo(a.dataset.to); });
 };
 // ---------------- Ask: chat with Claude about your own listening
