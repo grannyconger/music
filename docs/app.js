@@ -2535,7 +2535,7 @@ async function tweakDb() {
 function tweakHtml() {
   if (!window.TWEAKS) return '';
   const wait = tweakCooldown();
-  const msg = tweakState === 'sent' ? `<p class="tw-msg ok" role="status">Got it. Brian will update your filters.</p>`
+  const msg = tweakState === 'sent' ? `<p class="tw-msg ok" role="status">Got it. I'll update your filters.<br><br>--Brian</p>`
     : tweakState === 'error' ? `<p class="tw-msg err" role="alert">That didn't send. Check your connection and try again. Your note is still here.</p>` : '';
   return `<section class="tweak" aria-labelledby="twH"><h3 id="twH">Ask for a tweak</h3>
     <p class="mg-intro">Something counted that shouldn't be? Describe it and Brian will add a filter for you.</p>
