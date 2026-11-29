@@ -73,7 +73,7 @@ Every signed-in person gets a **Friends** page comparing them with everyone else
 - each friend's last 30 days
 - their favorites you've never played
 - year by year
-- the club's top artists (everyone's last 24 months added up; nobody counts for more than 20% of the hours)
+- the club's top artists (everyone's last 24 months added up; nobody counts for more than 20% of the hours, and no one fan for more than half of an artist)
 
 It is built from summaries only: artists with 30+ minutes, the top 400 songs, monthly hours. It never includes single plays or times. Each person's default filters are applied first.
 

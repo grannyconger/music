@@ -99,6 +99,7 @@ def summarize(pid, name):
 
 CLUB_DAYS = 730   # the club looks at each person's last 24 months
 CLUB_CAP = 0.20   # no one person can be more than 20% of the club's hours
+# and no one person can be more than half of a single artist's hours: an artist ranks high only with several fans
 
 
 def club_weights(hours):
@@ -119,7 +120,8 @@ def club_weights(hours):
 
 
 def club(summaries, top=12):
-    """The club's top artists over everyone's last 24 months, with each person's hours capped at 20% of the total."""
+    """The club's top artists over everyone's last 24 months. Each person's hours are capped at 20% of the total,
+    then for each artist the biggest fan counts for no more than everyone else put together (half the artist)."""
     hours = {p['id']: p['two']['hours'] for p in summaries}
     w = club_weights(hours)
     total = sum(hours[i] * w[i] for i in hours) or 1
@@ -129,11 +131,16 @@ def club(summaries, top=12):
             k = name.casefold()
             c = arts.setdefault(k, {'name': name, 'img': img, 'score': 0.0, 'who': []})
             c['img'] = c['img'] or img
-            share = hrs * w[p['id']] / total
-            c['score'] += share; c['who'].append([p['name'], hrs, round(share, 5)])
+            c['who'].append([p['name'], hrs, hrs * w[p['id']] / total])
+    for c in arts.values():
+        c['who'].sort(key=lambda x: -x[2])
+        rest = sum(x[2] for x in c['who'][1:])
+        c['who'][0][2] = min(c['who'][0][2], rest)
+        c['score'] = sum(x[2] for x in c['who'])
     ranked = sorted((c for c in arts.values() if len(c['who']) > 1), key=lambda c: -c['score'])[:top]
     for c in ranked:
-        c['score'] = round(c['score'], 5); c['who'].sort(key=lambda x: -x[2])
+        c['score'] = round(c['score'], 5)
+        for x in c['who']: x[2] = round(x[2], 5)
     return {'days': CLUB_DAYS, 'cap': CLUB_CAP, 'hours': round(total, 1),
             'people': [{'name': p['name'], 'hours': hours[p['id']], 'weight': round(w[p['id']], 4),
                         'share': round(hours[p['id']] * w[p['id']] / total, 4)} for p in summaries],
