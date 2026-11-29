@@ -2562,6 +2562,19 @@ function bindTweak() {
     renderFilters(tweakState === 'error' ? '#tweakText' : null);
   };
 }
+// ---- Back to top: a floating button on long pages, once you're well down them
+(function backToTop() {
+  const b = document.getElementById('toTop'); if (!b) return;
+  let raf = 0;
+  const check = () => { raf = 0; const vh = window.innerHeight, long = document.documentElement.scrollHeight > vh * 3; b.hidden = !(long && window.scrollY > vh * 1.2); };
+  const queue = () => { if (!raf) raf = requestAnimationFrame(check); };
+  window.addEventListener('scroll', queue, { passive: true }); window.addEventListener('resize', queue); window.addEventListener('hashchange', () => setTimeout(check, 50));
+  b.onclick = () => {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+    const v = document.getElementById('view'); if (v) v.focus({ preventScroll: true });
+  };
+})();
 function filtersChanged() { searchIdx = null; renderFilters(); updateFilterBtn(); route(); }
 function updateFilterBtn() { const on = filtersOn(); $('#filtersBtn').innerHTML = `<svg class="wc-i" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg><span class="wc-t">What counts </span><span class="wc-n">${on ? `(${on} on)` : '(all plays)'}</span>${on ? `<span class="wc-b" aria-hidden="true">${on}</span>` : ''}`; $('#filtersBtn').title = on ? `${on} filters are on` : 'No filters are on'; }
 

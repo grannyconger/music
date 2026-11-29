@@ -18,13 +18,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
-  <link rel="stylesheet" href="../styles.css?v=20bece3da4">
+  <link rel="stylesheet" href="../styles.css?v=dd442f6e1d">
   <script>
     try { const t = localStorage.getItem('lh-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
     window.PERSON = {"id": "ariel", "name": "Ariel"};
     window.CHAT_URL = "https://music-chat.www-bweaver.workers.dev";
     window.TWEAKS = {"apiKey": "AIzaSyBVyYgPt5_azp8PNXLzloRsNXzYrHyv2jk", "authDomain": "coachw-music.firebaseapp.com", "projectId": "coachw-music", "appId": "1:498908156762:web:1d484d6de42485d6edd963"};
-    window.BUILD = '20bece3da4';
+    window.BUILD = 'dd442f6e1d';
   </script>
 </head>
 <body>
@@ -70,6 +70,9 @@
   </dialog>
   <main id="view" tabindex="-1"><p class="loading">Opening Ariel's listening history</p></main>
   <nav id="issueNext" class="issue-next" aria-label="Next in this issue" hidden></nav>
+  <button id="toTop" class="to-top" type="button" aria-label="Back to top" hidden>
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 20V5M5 11l7-7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></svg>
+  </button>
   <div id="tip" class="tip" role="tooltip" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <aside id="player" class="player" hidden aria-label="Player">
@@ -84,8 +87,8 @@
     </button>
   </aside>
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
-  <script src="../lock.js?v=20bece3da4"></script>
-  <script src="../app.js?v=20bece3da4"></script>
+  <script src="../lock.js?v=dd442f6e1d"></script>
+  <script src="../app.js?v=dd442f6e1d"></script>
   <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 </body>
 </html>

@@ -393,6 +393,15 @@ details.data-table .tbl { font-size: 15px; }
 .tip .k { color: var(--text-secondary); }
 
 /* ---------- player and toast ---------- */
+.to-top { position: fixed; right: 24px; bottom: 24px; z-index: 44; width: 52px; height: 52px; display: grid; place-items: center; border: 0; border-radius: 0; padding: 0; background: var(--fill); color: var(--surface-1); box-shadow: var(--lift); cursor: pointer; animation: top-in .3s cubic-bezier(.2, .8, .2, 1); transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
+.to-top[hidden] { display: none; }
+@keyframes top-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.to-top:hover { transform: translateY(-4px); color: var(--cherry); }
+.to-top:focus-visible { outline: 3px solid var(--cherry); outline-offset: 3px; }
+body.has-player .to-top { bottom: 120px; }
+@media (min-width: 1200px) { body.has-player .to-top { bottom: 24px; } }
+@media (max-width: 600px) { .to-top { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 48px; height: 48px; } body.has-player .to-top { bottom: calc(112px + env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .to-top { animation: none; transition: none; } .to-top:hover { transform: none; } }
 .player { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(720px, calc(100vw - 24px)); display: flex; align-items: center; gap: 8px; background: var(--mast); box-shadow: var(--lift); padding: 8px; z-index: 45; animation: rise .35s cubic-bezier(.2, .8, .2, 1); border-top: 4px solid var(--rule); }
 .player .btn.icon { color: var(--mast-muted); }
 .player .btn.icon:hover { color: var(--mast-ink); }
