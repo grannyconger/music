@@ -905,6 +905,27 @@
       }
     },
     {
+      "id": "school_loops",
+      "label": "Songs left looping at school",
+      "description": "A song that played 3 or more times in a row on its own, Mon–Fri 7:30am–3:00pm (usually muted and forgotten). Only the first play counts.",
+      "enabled": true,
+      "type": "repeat_run",
+      "params": {
+        "max_in_a_row": 1,
+        "min_run": 3,
+        "starts_after": "07:30",
+        "starts_before": "15:00",
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "loop_reason": "trackdone"
+      }
+    },
+    {
       "id": "inst_classroom",
       "label": "INST during school hours",
       "description": "INST played Mon–Fri 7:30am–3:00pm (classroom use).",

@@ -164,17 +164,23 @@ def song_key(r):
 for ru in rules:
     if ru.get('type') != 'repeat_run':
         continue
-    p = {'max_in_a_row': 10, 'starts_after': '18:00', 'starts_before': '04:00', **ru.get('params', {})}
+    # Optional params: min_run (a run must be at least this long; default max_in_a_row + 1),
+    # days (weekdays 0=Mon the run must start on), loop_reason (the run only counts when at least
+    # min_run - 1 of its plays started this way, e.g. "trackdone" for a song left on repeat).
+    # No "songs" means any song.
+    p = {'max_in_a_row': 10, 'starts_after': '18:00', 'starts_before': '04:00', 'days': None, 'loop_reason': None, **ru.get('params', {})}
+    min_run = p.get('min_run', p['max_in_a_row'] + 1)
     wanted = {(s['track'].casefold().strip(), s['artist']) for s in ru.get('songs', [])}
     i = 0
     while i < len(recs):
         k = song_key(recs[i]); j = i
         while j + 1 < len(recs) and song_key(recs[j + 1]) == k:
             j += 1
-        if (not wanted or k in wanted) and recs[i].get('spotify_track_uri') and j - i + 1 > p['max_in_a_row']:
+        if (not wanted or k in wanted) and recs[i].get('spotify_track_uri') and j - i + 1 >= min_run:
             ls = recs[i]['_start'].astimezone(tz_for(recs[i])); mins = ls.hour * 60 + ls.minute
             a, b = hm(p['starts_after']), hm(p['starts_before'])
-            if (mins >= a or mins < b) if a > b else (a <= mins < b):
+            looped = p['loop_reason'] is None or sum(r.get('reason_start') == p['loop_reason'] for r in recs[i:j + 1]) >= min_run - 1
+            if ((mins >= a or mins < b) if a > b else (a <= mins < b)) and (p['days'] is None or ls.weekday() in p['days']) and looped:
                 for r in recs[i + p['max_in_a_row']:j + 1]:
                     r.setdefault('_overnight', set()).add(ru['id'])
         i = j + 1
