@@ -1435,7 +1435,7 @@ V.eras = ([yS, selS]) => {
     <section class="block" id="month"></section>`;
   seasonGrid(); lifeBlock(); monthBlock();
   view().querySelectorAll('.ey-arts').forEach(b => b.onclick = () => { const open = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(open)); b.nextElementSibling.hidden = !open; });
-  layoutBinges(); if (document.fonts) document.fonts.ready.then(layoutBinges);
+  layoutBinges(); fitEraNames(); if (document.fonts) document.fonts.ready.then(() => { layoutBinges(); fitEraNames(); });
   if (sel) { const on = view().querySelector(`#y${Y} .ey-lanes .on`), sc = on && on.closest('.ey-scroll'); if (sc && sc.scrollWidth > sc.clientWidth) sc.scrollLeft = Math.max(0, on.offsetLeft - 16); }
   if (sel) requestAnimationFrame(() => { const row = $('#y' + Y), r = row && row.getBoundingClientRect(); if (r && (r.top < 0 || r.top > innerHeight * 0.5)) jumpTo('y' + Y, false); });
 };
@@ -1486,6 +1486,22 @@ function artistsFold(list, newFavs) {
   return `<div class="ey-fold"><button type="button" class="ey-arts" aria-expanded="false">${ARROW_SVG}Top artists</button><div hidden>
     ${portraits(list.map(([a, v]) => ({ a, cap: fmtH(v) })), 'three')}
     ${newFavs.length ? `<h4 class="sub-head">New artists you went on to love</h4><p class="muted">${listText(newFavs.slice(0, 6).map(artistLink))}</p>` : ''}</div></div>`;
+}
+/** Each era name shrinks until it fits its block, whole words first. A block too thin for its photo drops it,
+ *  the dates line shrinks before the name gets tiny, and only a word too long even at 10px breaks. */
+function fitEraNames() {
+  view().querySelectorAll('.ey-et').forEach(et => {
+    const b = et.querySelector('b'), sm = et.querySelector('small'), era = et.closest('.ey-era'); if (!b) return;
+    b.style.fontSize = ''; if (sm) sm.style.fontSize = ''; b.classList.remove('brk'); era.classList.remove('nophoto');
+    if (era.querySelector('.ey-ph') && et.clientWidth < 96) era.classList.add('nophoto');
+    const fits = () => et.scrollHeight <= et.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1;
+    const shrink = (lo, hi) => { if (fits()) return true; while (hi - lo > 0.5) { const m = (lo + hi) / 2; b.style.fontSize = m + 'px'; if (fits()) lo = m; else hi = m; } b.style.fontSize = lo + 'px'; return fits(); };
+    const max = parseFloat(getComputedStyle(b).fontSize);
+    if (shrink(Math.min(13, max), max)) return;
+    if (sm) { sm.style.fontSize = '11px'; b.style.fontSize = max + 'px'; if (shrink(Math.min(13, max), max)) return; }
+    if (shrink(10, 13)) return;
+    b.classList.add('brk');
+  });
 }
 /** Binge names hang under the month line at their start dates; a name that would collide drops a row */
 function layoutBinges() {
