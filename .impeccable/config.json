@@ -11,6 +11,12 @@
         ],
         "createdAt": "2026-11-09T03:20:17.058Z",
         "reason": "Claude judged: the only side borders in this stylesheet are the sub-era timeline date ticks (.sy-label) and the phone month axis (.sy-months), data marks rather than card accents"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "hyperlegible next\",sans-serif",
+        "createdAt": "2026-11-29T17:19:20.797Z",
+        "reason": "Claude judged: Atkinson Hyperlegible Next is DESIGN.md's body face; the detector misreads the quoted family plus fallback"
       }
     ]
   }

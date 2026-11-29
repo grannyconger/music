@@ -365,7 +365,7 @@ function superlative(label, t, detail, album) {
     number would be, and a small play control. rows: [[track, value, unit]] */
 function toc(rows) {
   return `<ol class="toc">${rows.map(([t, v, unit], i) => { const [name, ai, , id] = D.lib.tracks[t];
-    return `<li><span class="toc-n">${i + 1}</span><span class="toc-t"><span class="t">${trackLink(t)}</span> <span class="a">${artistLink(ai)}</span></span><span class="toc-lead" aria-hidden="true"></span><span class="toc-v${unit ? '' : ' long'}">${esc(v)}${unit ? `<small> ${esc(unit)}</small>` : ''}</span>${playBtn('track', id, name + ' by ' + D.lib.artists[ai])}</li>`; }).join('')}</ol>`;
+    return `<li><span class="toc-n">${i + 1}</span>${img(trackUrl(t), name, 'sm toc-art')}<span class="toc-t"><span class="t">${trackLink(t)}</span> <span class="a">${artistLink(ai)}</span></span><span class="toc-lead" aria-hidden="true"></span><span class="toc-v${unit ? '' : ' long'}">${esc(v)}${unit ? `<small> ${esc(unit)}</small>` : ''}</span>${playBtn('track', id, name + ' by ' + D.lib.artists[ai])}</li>`; }).join('')}</ol>`;
 }
 /** The frontispiece: one large cover opening a volume, with its title set beside it */
 function frontis(t, detail) {
@@ -379,11 +379,6 @@ function counters(rows) {
   return `<ol class="counters">${rows.map(([t, n]) => { const [name, ai, , id] = D.lib.tracks[t];
     const art = id ? `<button class="cover-play" type="button" data-play="track:${esc(id)}" aria-label="Play ${esc(name)}, ${n} plays">${img(trackUrl(t), name, 'big')}<span class="cover-btn" aria-hidden="true">${PLAY_SVG}</span></button>` : img(trackUrl(t), name, 'big');
     return `<li><div class="ctr-art">${art}<span class="ctr" aria-hidden="true"><small>×</small>${fmtInt(n)}</span></div><span class="t">${trackLink(t)}</span><span class="a">${artistLink(ai)}</span></li>`; }).join('')}</ol>`;
-}
-/** A season's tally: the count is the headline, the song follows it */
-function tallies(rows) {
-  return `<ol class="tallies">${rows.map(([t, n]) => { const [name, ai, , id] = D.lib.tracks[t];
-    return `<li><span class="tl-n"><small>×</small>${fmtInt(n)}</span>${img(trackUrl(t), name, 'sm')}<div class="who"><div><div class="t">${trackLink(t)}</div><div class="a">${artistLink(ai)}</div></div></div>${playBtn('track', id, name + ' by ' + D.lib.artists[ai])}</li>`; }).join('')}</ol>`;
 }
 /** Patterns' form: lists you can measure. Each row carries a bar for its share (r from 0 to 1). With half=true a
     mark sits at 50%, for the play-to-the-end vs skip comparison. */
@@ -740,9 +735,12 @@ function segmentUnits(units, MIN, THRESH) {
 }
 const SUB_MIN_WEEKS = 4, SUB_THRESH = 0.72;
 /** One school year: its sub-eras (from week-by-week artist changes), seasons and totals */
-function schoolYearData(sy) {
+const schoolYearData = sy => subErasIn(syStart(sy), syEnd(sy), 'sy' + sy, sy);
+/** One calendar year, January to December: its binges (the same sub-eras, cut at New Year) */
+const calYearData = y => subErasIn(Date.UTC(y, 0, 1) / 1000, Date.UTC(y + 1, 0, 1) / 1000, 'cy' + y, y);
+function subErasIn(t0, t1, key, sy) {
   return memo('sy', () => {
-    const { seq } = musicSeq(), t0 = syStart(sy), t1 = syEnd(sy), d0 = Math.floor(t0 / 86400);
+    const { seq } = musicSeq(), d0 = Math.floor(t0 / 86400);
     let lo = 0, hi = seq.length; while (lo < hi) { const m = (lo + hi) >> 1; if (P.t[seq[m]] < t0) lo = m + 1; else hi = m; }
     const plays = []; for (let j = lo; j < seq.length && P.t[seq[j]] < t1; j++) plays.push(seq[j]);
     if (!plays.length) return null;
@@ -763,95 +761,10 @@ function schoolYearData(sy) {
       x.lead = [sig[0][0]]; if (sig[1] && sig[1][1] > sig[0][1] * 0.45) x.lead.push(sig[1][0]);
     });
     return { sy, secs, subs: subs.filter(x => x.secs > 0), plays: plays.length };
-  }, true, 'sy' + sy);
+  }, true, key);
 }
 const subName = x => listText(x.lead.map(a => D.lib.artists[a]));
 const fmtMD = t => { const d = dateOf(t); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
-function schoolYears() { return memo('sys', () => { const ys = new Set(bingeData().map(s => Math.floor(s.k / 4))); return [...ys].filter(sy => { const d = schoolYearData(sy); return d && d.secs >= 20 * 3600; }).sort((a, b) => a - b); }, false); }
-
-const BG = { shown: 10 };
-V.binges = ([syS, qS]) => {
-  const seasons = bingeData(), sys = schoolYears();
-  if (!seasons.length || !sys.length) { view().innerHTML = `<section class="page-intro"><h1>Binges</h1><p>${esc(filterNote())} No songs were played enough in one season to count.</p></section>`; return; }
-  if (syS == null) return bingesLanding(seasons, sys);
-  const sy = sys.includes(+syS) ? +syS : sys[sys.length - 1];
-  bingesYear(sy, seasons, sys, qS != null ? +qS : null);
-};
-function bingesLanding(seasons, sys) {
-  const byK = new Map(seasons.map(s => [s.k, s]));
-  const rows = sys.slice().reverse().map(sy => `<div class="binge-row"><a class="binge-year" href="#/binges/${sy}">${syLabel(sy)}</a>${SEASONS.map((_, q) => {
-    const s = byK.get(sy * 4 + q);
-    if (!s) return `<span class="binge-cell empty" aria-hidden="true"></span>`;
-    const top = s.songs[0], [name, ai] = D.lib.tracks[top.t];
-    return `<a class="binge-cell" href="#/binges/${sy}/${q}" aria-label="${esc(seasonLabel(s.k))}: ${esc(name)} by ${esc(D.lib.artists[ai])}">${img(trackUrl(top.t), name, 'cover')}<span class="t">${esc(name)}</span></a>`;
-  }).join('')}</div>`).join('');
-  view().innerHTML = `
-    <section class="page-intro"><h1>Binges</h1><p>The songs you couldn't stop playing, one school year per row, from August 1 to July 31. Each cover is that season's biggest binge. Pick a year to see it season by season and sub-era by sub-era.</p></section>
-    <div class="binge-grid binge-landing">
-      <div class="binge-row head" aria-hidden="true"><span class="binge-year"></span>${SEASONS.map((s, q) => `<span class="binge-season">${s}<small>${SEASON_MONTHS[q]}</small></span>`).join('')}</div>
-      ${rows}
-    </div>
-    <p class="note">${esc(filterNote())} A binge is a song you played at least ${BINGE_MIN} times in one season, ranked by how many of its plays ever happened in that season.</p>`;
-}
-function bingesYear(sy, seasons, sys, focusQ) {
-  const d = schoolYearData(sy), i = sys.indexOf(sy), prev = sys[i - 1], next = sys[i + 1];
-  const byK = new Map(seasons.map(s => [s.k, s])), span = syEnd(sy) - syStart(sy);
-  const monthTicks = d3.range(12).map(m => ({ m: (m + 7) % 12, x: (Date.UTC(sy + (m + 7 >= 12 ? 1 : 0), (m + 7) % 12, 1) / 1000 - syStart(sy)) / span * 100 }));
-  const subs = d.subs;
-  const arrow = dir => `<svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true" ${dir === 'l' ? 'style="transform:scaleX(-1)"' : ''}><path d="M6 16h20M18 8l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="square"/></svg>`;
-  view().innerHTML = `
-    <a class="back" href="#/binges"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M26 16H6M14 8l-8 8 8 8" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="square"/></svg>All school years</a>
-    <section class="sy-head">
-      ${prev != null ? `<a class="sy-turn prev" href="#/binges/${prev}" aria-label="Earlier school year, ${syLabel(prev)}">${arrow('l')}<span>${syLabel(prev)}</span></a>` : '<span class="sy-turn"></span>'}
-      <div class="sy-title"><h1>${syLabel(sy)}</h1><p>August 1, ${sy} to July 31, ${sy + 1}. ${fmtInt(d.secs / 3600)} hours of music.</p></div>
-      ${next != null ? `<a class="sy-turn next" href="#/binges/${next}" aria-label="Later school year, ${syLabel(next)}"><span>${syLabel(next)}</span>${arrow('r')}</a>` : '<span class="sy-turn"></span>'}
-    </section>
-    <section class="block sy-timeline-block">
-      <h2>Sub-eras</h2>
-      <p class="sub">${subs.length === 1 ? 'This school year was one steady stretch: the artists you played stayed about the same all year.' : `This school year had ${subs.length} sub-eras. A new one starts when the artists you play shift for a few weeks or more.`}</p>
-      <div class="sy-track">
-      <div class="sy-timeline" role="list">
-        ${subs.map((x, k) => { const s = x.songs[0]; const left = (x.start - syStart(sy)) / span * 100, width = (x.end + 1 - x.start) / span * 100; return `<a role="listitem" class="sy-seg ${width < 15 ? 'narrow' : ''} ${k % 2 ? 'alt' : ''}" href="#sub${k}" data-sub="${k}" style="--x:${left.toFixed(2)}%;--w:${width.toFixed(2)}%" aria-label="${esc(subName(x))}, ${fmtMD(x.start)} to ${fmtMD(x.end)}">${s ? img(trackUrl(s.t), D.lib.tracks[s.t][0], 'seg-art') : ''}<span class="seg-txt" aria-hidden="true"><span class="seg-t">${esc(subName(x))}</span><span class="seg-d">${fmtMD(x.start)} to ${fmtMD(x.end)}</span></span></a>`; }).join('')}
-      </div>
-      <div class="sy-months" aria-hidden="true">${monthTicks.map(t => `<span style="--x:${t.x.toFixed(2)}%">${MON[t.m]}</span>`).join('')}</div>
-      </div>
-      <div class="sy-labels" aria-hidden="true">${subs.map((x, k) => `<a class="sy-label" href="#sub${k}" data-sub="${k}" tabindex="-1" style="--x:${((x.start - syStart(sy)) / span * 100).toFixed(2)}%"><span class="seg-t">${esc(subName(x))}</span><span class="seg-d">${fmtMD(x.start)} to ${fmtMD(x.end)}</span></a>`).join('')}</div>
-    </section>
-    ${subs.map((x, k) => `<section class="block sub-era" id="sub${k}">
-      <h2>${esc(subName(x))}</h2>
-      <p class="sub">${fmtMD(x.start)} to ${fmtMD(x.end)}, ${fmtH(x.secs)} of music.${x.songs[0] ? ` The song of this stretch was ${trackLink(x.songs[0].t)}, played ${fmtInt(x.songs[0].n)} times.` : ''}</p>
-      <div class="era-grid">
-        <div>${x.songs.length ? `${mixTools(x.songs.slice(0, 30).map(o => o.t), `${subName(x)}, ${fmtMD(x.start)} ${yearOf(x.start)} to ${fmtMD(x.end)} ${yearOf(x.end)}`, `My songs from ${fmtMD(x.start)} to ${fmtMD(x.end)} in ${syLabel(sy)}.`)}
-          ${counters(x.songs.slice(0, 7).map(o => [o.t, o.n]))}` : '<p class="muted">No song was played enough to stand out.</p>'}</div>
-        <div><h3>Top artists</h3>${portraits(x.artists.slice(0, 3).map(([a, v]) => ({ a, cap: fmtH(v) })), 'three')}</div>
-      </div>
-    </section>`).join('')}
-    <section class="block" id="seasons">
-      <h2>Season by season</h2>
-      <p class="sub">The biggest binges of each season of ${syLabel(sy)}.</p>
-      <div class="season-cols">${SEASONS.map((sn, q) => { const s = byK.get(sy * 4 + q); return `<div class="season-col ${focusQ === q ? 'on' : ''}" id="season${q}"><h3 class="slab">${sn}</h3><p class="muted season-m">${SEASON_MONTHS[q]}</p>${s ? `${mixTools(s.songs.slice(0, 30).map(o => o.t), `Binges: ${seasonLabel(s.k)}`, `The songs I could not stop playing in ${seasonLabel(s.k)}.`)}${tallies(s.songs.slice(0, 5).map(o => [o.t, o.n]))}` : '<p class="muted">No binges this season.</p>'}</div>`; }).join('')}</div>
-    </section>`;
-  if (focusQ != null) requestAnimationFrame(() => jumpTo('season' + focusQ, false));
-  view().querySelectorAll('[data-sub]').forEach(a => a.onclick = e => { e.preventDefault(); jumpTo('sub' + a.dataset.sub); });
-  layoutSubLabels(); if (document.fonts) document.fonts.ready.then(layoutSubLabels);
-}
-/** Place sub-era names under the timeline at their start dates, moving a name down a row when it would collide */
-function layoutSubLabels() {
-  const box = $('.sy-labels'); if (!box || getComputedStyle(box).display === 'none') return;
-  const W = box.clientWidth, ends = [], gap = 18, rowH = 58;
-  box.querySelectorAll('.sy-label').forEach(l => {
-    let x = parseFloat(l.style.getPropertyValue('--x')) / 100 * W; const w = Math.min(l.offsetWidth, 280);
-    x = Math.min(x, W - w);
-    let r = ends.findIndex(e => e + gap <= x); if (r < 0) { r = ends.length; ends.push(0); }
-    ends[r] = x + w; l.style.left = x + 'px'; l.style.top = r * rowH + 'px'; l.style.setProperty('--lead', (r * rowH + 36) + 'px'); // leader runs up to the gold axis
-  });
-  box.style.height = ends.length * rowH + 'px';
-}
-document.addEventListener('keydown', e => { // arrow keys turn school years on a Binges year page
-  if (!/^#\/binges\/\d+/.test(location.hash) || /input|textarea|select/i.test(document.activeElement.tagName)) return;
-  const a = e.key === 'ArrowRight' ? $('.sy-turn.next') : e.key === 'ArrowLeft' ? $('.sy-turn.prev') : null;
-  if (a && a.href) { e.preventDefault(); location.hash = a.getAttribute('href'); }
-});
 
 // ---------------- Explore: library + cover wall
 const LIB = { tab: 'tracks', q: '', sort: 'secs', shown: 50 };
@@ -1494,45 +1407,117 @@ function artistLinksBlock(ai) {
 
 // ---------------- Eras page
 const EZ = { month: null, shown: { lasting: 8, burst: 8, slow: 8 } };
-V.eras = ([aS]) => {
-  const eras = erasData();
-  if (!eras.length) { view().innerHTML = `<section class="page-intro"><h1>Eras</h1><p>${esc(filterNote())} There is not enough listening to find eras.</p></section>`; return; }
-  const cur = eras.find(e => e.a === +aS) || eras[eras.length - 1];
-  const t0 = eras[0].a, t1 = eras[eras.length - 1].b + 1, span = t1 - t0;
-  const lead = cur.songs[0];
-  const maxH = Math.max(...eras.map(e => e.secs));
+// Eras and binges: every year January to December. Eras are the big blocks on top, binges (a few weeks
+// when a couple of artists took over) hang under the month line. Picking one opens its songs under that year.
+function eraYears() {
+  return memo('eraYears', () => P.years.filter(y => { const d = calYearData(y); return d && d.secs >= 20 * 3600; }).sort((a, b) => b - a), false);
+}
+const eraIdx = e => erasData().indexOf(e);
+const yearFrac = (y, t) => Math.max(0, Math.min(1, (t - Date.UTC(y, 0, 1) / 1000) / ((Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 1000)));
+/** The binge a date falls in, as [year, index] */
+function bingeAt(t) { const y = yearOf(t), d = calYearData(y); if (!d) return null; const i = d.subs.findIndex(x => t >= x.start && t <= x.end); return i < 0 ? null : [y, i]; }
+
+V.eras = ([yS, selS]) => {
+  const eras = erasData(), years = eraYears();
+  if (!eras.length || !years.length) { view().innerHTML = `<section class="page-intro"><h1>Eras and binges</h1><p>${esc(filterNote())} There is not enough listening to find eras.</p></section>`; return; }
+  // older links: #/eras/<month key> opened an era, #/binges/<school year> a school year
+  if (yS != null && +yS > 9999) { const e = eras.find(x => x.a <= +yS && +yS <= x.b); if (e) { location.replace(`#/eras/${Math.min(Math.floor(e.b / 12), years[0])}/e${e.a}`); return; } }
+  const Y = years.includes(+yS) ? +yS : null;
+  let sel = null;
+  if (Y != null && /^e\d+$/.test(selS || '')) { const e = eras.find(x => x.a === +selS.slice(1)); if (e) sel = { kind: 'e', e }; }
+  if (Y != null && /^b\d+$/.test(selS || '')) { const x = calYearData(Y).subs[+selS.slice(1)]; if (x) sel = { kind: 'b', x, i: +selS.slice(1) }; }
   view().innerHTML = `
-    <section class="page-intro"><h1>Eras</h1><p>Your listening, split into eras. A new era starts when the artists you play month to month change. Each book is as thick as the era was long and as wide as the hours you gave it. Pick one off the stack to open it.</p></section>
-    <section class="shelf-wrap" aria-label="Every era">
-      <ol class="stack">${eras.slice().reverse().map((e, i) => { const s = e.songs[0], on = e === cur, h = Math.round(Math.min(120, 58 + e.months * 2)), w = Math.round(62 + 38 * Math.sqrt(e.secs / maxH)), x = [0, 14, 4, 20, 8][i % 5]; const title = eraName(e).replace(/^The /, '').replace(/ era$/, '');
-        const yrs = Math.floor(e.a / 12) === Math.floor(e.b / 12) ? Math.floor(e.a / 12) : `${Math.floor(e.a / 12)}–${String(Math.floor(e.b / 12)).slice(2)}`;
-        return `<li style="--h:${h}px;--w:${w}%;--x:${x}px"><a class="book ${on ? 'on' : ''}" href="#/eras/${e.a}" ${on ? 'aria-current="true"' : ''} aria-label="${esc(eraName(e))}, ${esc(eraRange(e))}">${s ? img(trackUrl(s.t), title, 'book-art') : ''}<span class="book-t">${esc(title)}</span><span class="book-y">${yrs}</span></a></li>`; }).join('')}</ol>
-      <p class="note shelf-note">${eras.length} eras since ${monthKeyLabel(t0)}. ${esc(filterNote())}</p>
-    </section>
-    <section class="block era-detail" id="era-open" aria-labelledby="eraH">
-      <h2 id="eraH">${esc(eraName(cur))}</h2>
-      <p class="sub">${esc(eraRange(cur))}, ${cur.months} ${cur.months === 1 ? 'month' : 'months'} and ${fmtInt(cur.secs / 3600)} hours of music.${lead ? ` The song that defined it was ${trackLink(lead.t)} by ${artistLink(D.lib.tracks[lead.t][1])}, played ${fmtInt(lead.n)} times${lead.share >= 0.5 ? `, ${pct(lead.share)} of all its plays ever` : ''}.` : ''}</p>
-      <div class="era-grid">
-        <div>
-          <h3>Songs that defined it</h3>
-          <p class="sub">Played often in this era, and much less at any other time.</p>
-          ${mixTools(cur.songs.slice(0, 30).map(s => s.t), `${eraName(cur)} (${yearsText(Math.floor(cur.a / 12), Math.floor(cur.b / 12))})`, `The songs that defined ${eraRange(cur)} in my listening history.`)}
-          ${frontis(cur.songs[0].t, `${fmtInt(cur.songs[0].n)} plays in this era`)}
-          ${toc(cur.songs.slice(0, 12).map(s => [s.t, fmtInt(s.n), 'plays']))}
-        </div>
-        <div>
-          <h3>Top artists</h3>
-          ${portraits(cur.artists.slice(0, 6).map(([a, s]) => ({ a, cap: fmtH(s) })), 'three')}
-          ${cur.newFavs.length ? `<h3 class="sub-head">New artists you went on to love</h3><p class="muted">${listText(cur.newFavs.slice(0, 6).map(artistLink))}</p>` : ''}
-        </div>
-      </div>
-    </section>
+    <section class="page-intro"><h1>Eras and binges</h1><p>One row per year, January to December. The tall blocks are eras, months when the same artists ruled. The covers under the line are binges, a few weeks when a couple of artists took over. Pick either to hear its songs.</p></section>
+    ${years.map((y, i) => yearRow(y, i, eras, Y === y ? sel : null)).join('')}
+    <p class="note ey-note">${eras.length} eras since ${monthKeyLabel(eras[0].a)}. ${esc(filterNote())}</p>
+    <section class="block" id="seasons"></section>
     <section class="block" id="life"></section>
     <section class="block" id="month"></section>`;
-  lifeBlock(); monthBlock();
-  if (aS) requestAnimationFrame(() => { const el = $('.era-detail'); if (el && (el.getBoundingClientRect().top < 0 || el.getBoundingClientRect().top > innerHeight * 0.75)) jumpTo('era-open', false); });
-
+  seasonGrid(); lifeBlock(); monthBlock();
+  view().querySelectorAll('.ey-arts').forEach(b => b.onclick = () => { const open = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(open)); b.nextElementSibling.hidden = !open; });
+  layoutBinges(); if (document.fonts) document.fonts.ready.then(layoutBinges);
+  if (sel) { const on = view().querySelector(`#y${Y} .ey-lanes .on`), sc = on && on.closest('.ey-scroll'); if (sc && sc.scrollWidth > sc.clientWidth) sc.scrollLeft = Math.max(0, on.offsetLeft - 16); }
+  if (sel) requestAnimationFrame(() => { const row = $('#y' + Y), r = row && row.getBoundingClientRect(); if (r && (r.top < 0 || r.top > innerHeight * 0.5)) jumpTo('y' + Y, false); });
 };
+function yearRow(y, i, eras, sel) {
+  const y0 = y * 12, y1 = y0 + 11, d = calYearData(y);
+  const blocks = eras.filter(e => e.b >= y0 && e.a <= y1).map(e => {
+    const a = Math.max(e.a, y0), b = Math.min(e.b, y1), x = (a - y0) / 12 * 100, w = (b - a + 1) / 12 * 100, k = eraIdx(e), on = sel && sel.kind === 'e' && sel.e === e;
+    const name = listText(e.lead.map(ai => D.lib.artists[ai])), wide = b - a >= 2, cont = e.a < y0 ? `from ${monthKeyLabel(e.a)}` : e.b > y1 ? `to ${monthKeyLabel(e.b)}` : '';
+    return `<a class="ey-era${k % 2 ? ' g' : ''}${wide ? '' : ' narrow'}${on ? ' on' : ''}" href="#/eras/${y}/e${e.a}" style="left:${x.toFixed(3)}%;width:${w.toFixed(3)}%" ${on ? 'aria-current="true"' : ''} aria-label="${esc(eraName(e))}, ${esc(eraRange(e))}">
+      ${wide ? img(artistUrl(e.lead[0]), name, 'ey-ph') : ''}<span class="ey-et"><b>${esc(name)}</b><small>${wide ? `${esc(eraRange(e))}, ${fmtInt(e.secs / 3600)} hours` : esc(cont)}</small></span></a>`;
+  }).join('');
+  const subs = (d ? d.subs : []).map((x, k) => { const on = sel && sel.kind === 'b' && sel.i === k, t = x.songs[0] ? x.songs[0].t : null;
+    return `<a class="ey-sub${on ? ' on' : ''}" href="#/eras/${y}/b${k}" style="--x:${(yearFrac(y, x.start) * 100).toFixed(3)}%" ${on ? 'aria-current="true"' : ''}>${img(t != null ? trackUrl(t) : artistUrl(x.lead[0]), subName(x), 'ey-cv')}<span><b>${esc(subName(x))}</b><small>${fmtMD(x.start)} to ${fmtMD(x.end)}</small></span></a>`; }).join('');
+  return `<section class="ey${i % 2 ? '' : ' band'}" id="y${y}" aria-labelledby="yh${y}">
+    <div class="ey-row">
+      <h2 class="ey-n" id="yh${y}">${y}</h2>
+      <div class="ey-scroll"><div class="ey-lanes">
+        <div class="ey-eras">${blocks}</div>
+        <div class="ey-rule" aria-hidden="true"></div>
+        <div class="ey-ticks" aria-hidden="true">${MON.map(m => `<span>${m}</span>`).join('')}</div>
+        <div class="ey-subs">${subs}</div>
+      </div></div>
+    </div>
+    ${sel ? eraOpen(y, sel) : ''}
+  </section>`;
+}
+function eraOpen(y, sel) {
+  const close = `<a class="ey-close" href="#/eras/${y}">Close</a>`;
+  if (sel.kind === 'e') {
+    const e = sel.e, lead = e.songs[0];
+    return `<div class="ey-open" id="era-open">
+      <div class="ey-oh"><h3>${esc(eraName(e))}</h3>${close}</div>
+      <p class="sub">${esc(eraRange(e))}, ${e.months} ${e.months === 1 ? 'month' : 'months'} and ${fmtInt(e.secs / 3600)} hours of music.${lead ? ` The song that defined it was ${trackLink(lead.t)} by ${artistLink(D.lib.tracks[lead.t][1])}.` : ''}</p>
+      ${e.songs.length ? `${mixTools(e.songs.slice(0, 30).map(s => s.t), `${eraName(e)} (${yearsText(Math.floor(e.a / 12), Math.floor(e.b / 12))})`, `The songs that defined ${eraRange(e)} in my listening history.`)}
+      <div class="ey-songs">${frontis(lead.t, `${fmtInt(lead.n)} plays in this era`)}${toc(e.songs.slice(0, 12).map(s => [s.t, fmtInt(s.n), 'plays']))}</div>` : '<p class="muted">No song was played enough to stand out.</p>'}
+      ${artistsFold(e.artists.slice(0, 6), e.newFavs)}
+    </div>`;
+  }
+  const x = sel.x;
+  return `<div class="ey-open" id="era-open">
+    <div class="ey-oh"><h3>${esc(subName(x))}</h3>${close}</div>
+    <p class="sub">${fmtMD(x.start)} to ${fmtMD(x.end)}, ${y}, ${fmtH(x.secs)} of music.${x.songs[0] ? ` The song of this stretch was ${trackLink(x.songs[0].t)}, played ${fmtInt(x.songs[0].n)} times.` : ''}</p>
+    ${x.songs.length ? `${mixTools(x.songs.slice(0, 30).map(o => o.t), `${subName(x)}, ${fmtMD(x.start)} to ${fmtMD(x.end)} ${y}`, `My songs from ${fmtMD(x.start)} to ${fmtMD(x.end)}, ${y}.`)}${counters(x.songs.slice(0, 8).map(o => [o.t, o.n]))}` : '<p class="muted">No song was played enough to stand out.</p>'}
+    ${artistsFold(x.artists.slice(0, 6), [])}
+  </div>`;
+}
+function artistsFold(list, newFavs) {
+  return `<div class="ey-fold"><button type="button" class="ey-arts" aria-expanded="false">${ARROW_SVG}Top artists</button><div hidden>
+    ${portraits(list.map(([a, v]) => ({ a, cap: fmtH(v) })), 'three')}
+    ${newFavs.length ? `<h4 class="sub-head">New artists you went on to love</h4><p class="muted">${listText(newFavs.slice(0, 6).map(artistLink))}</p>` : ''}</div></div>`;
+}
+/** Binge names hang under the month line at their start dates; a name that would collide drops a row */
+function layoutBinges() {
+  view().querySelectorAll('.ey-subs').forEach(box => {
+    const W = box.clientWidth, ends = [], gap = 14, rowH = 64;
+    box.querySelectorAll('.ey-sub').forEach(l => {
+      let x = parseFloat(l.style.getPropertyValue('--x')) / 100 * W; const w = Math.min(l.offsetWidth, 230);
+      x = Math.min(x, W - w);
+      let r = ends.findIndex(e => e + gap <= x); if (r < 0) { r = ends.length; ends.push(0); }
+      ends[r] = x + w; l.style.left = x + 'px'; l.style.top = r * rowH + 'px'; l.style.zIndex = 20 - r; l.style.setProperty('--lead', (r * rowH + 10) + 'px');
+    });
+    box.style.height = Math.max(1, ends.length) * rowH + 'px';
+  });
+}
+/** Each season's biggest binge song, one school year per row (August to July) */
+function seasonGrid() {
+  const seasons = bingeData(), el = $('#seasons'); if (!el) return;
+  if (!seasons.length) { el.innerHTML = ''; return; }
+  const byK = new Map(seasons.map(s => [s.k, s])), sys = [...new Set(seasons.map(s => Math.floor(s.k / 4)))].sort((a, b) => b - a);
+  const start = k => { const sy = Math.floor(k / 4), q = k % 4; return [Date.UTC(sy, 7, 1), Date.UTC(sy, 11, 1), Date.UTC(sy + 1, 2, 1), Date.UTC(sy + 1, 5, 1)][q] / 1000; };
+  el.innerHTML = `<h2>Biggest binge each season</h2>
+    <p class="sub">The one song you couldn't stop playing each season, one school year per row. Pick a cover to see that stretch in its year.</p>
+    <div class="binge-grid binge-landing">
+      <div class="binge-row head" aria-hidden="true"><span class="binge-year"></span>${SEASONS.map((s, q) => `<span class="binge-season">${s}<small>${SEASON_MONTHS[q]}</small></span>`).join('')}</div>
+      ${sys.map(sy => `<div class="binge-row"><span class="binge-year">${syLabel(sy)}</span>${SEASONS.map((_, q) => {
+        const s = byK.get(sy * 4 + q); if (!s) return `<span class="binge-cell empty" aria-hidden="true"></span>`;
+        const top = s.songs[0], [name, ai] = D.lib.tracks[top.t], at = bingeAt(start(s.k) + 20 * 86400), href = at ? `#/eras/${at[0]}/b${at[1]}` : `#/track/${top.t}`;
+        return `<a class="binge-cell" href="${href}" aria-label="${esc(seasonLabel(s.k))}: ${esc(name)} by ${esc(D.lib.artists[ai])}, ${top.n} plays">${img(trackUrl(top.t), name, 'cover')}<span class="t">${esc(name)}</span></a>`;
+      }).join('')}</div>`).join('')}
+    </div>
+    <p class="note">A binge song is one you played at least ${BINGE_MIN} times in a season, ranked by how many of its plays ever happened in that season.</p>`;
+}
 function lifeBlock() {
   const L = lifecycles(), sh = EZ.shown;
   const col = (key, title, sub, rows, detail, mixName) => `<div><h3 class="sub-head">${title}</h3><p class="sub">${sub}</p>
@@ -2136,7 +2121,7 @@ V.notfound = () => { view().innerHTML = '<section class="page-intro"><h1>This pa
 
 // ================================================================ chrome: router, player, search, filters
 // sections in reading order, like one issue: the years, the big shifts, the obsessions, then habits and the crew; Explore is the index at the back
-const NAV = [['story', 'Story'], ['eras', 'Eras'], ['binges', 'Binges'], ['rediscover', 'Rediscover'], ['connections', 'Connections'], ['patterns', 'Patterns'], ['friends', 'Friends'], ['ask', 'Ask'], ['explore', 'Explore']];
+const NAV = [['story', 'Story'], ['eras', 'Eras and binges'], ['rediscover', 'Rediscover'], ['connections', 'Connections'], ['patterns', 'Patterns'], ['friends', 'Friends'], ['ask', 'Ask'], ['explore', 'Explore']];
 const CONTENTS_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 5h3M9 5h12M3 12h3M9 12h12M3 19h3M9 19h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg>';
 const ASK_SVG = '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path d="M8 10h32v22H22l-9 8v-8H8z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="miter"/></svg>';
 // what each section is, a real count from this person's data, and a photo from their own music
@@ -2144,15 +2129,14 @@ function contentsData() {
   return memo('contents', () => {
     const all = allTime(), years = storyYears(), y1 = years[years.length - 1];
     const safe = f => { try { return f(); } catch (e) { console.error(e); return null; } };
-    const eras = safe(erasData) || [], seasons = safe(bingeData) || [];
+    const eras = safe(erasData) || [];
     const S = trackStatsAll(), cutoff = lastT() - 365 * 86400;
     let forgotten = 0, fTop = -1; for (let t = 0; t < S.plays.length; t++) if (S.plays[t] >= 15 && S.last[t] < cutoff) { forgotten++; if (fTop < 0 || S.plays[t] > S.plays[fTop]) fTop = t; }
-    const topA = topN(all.artists.secs, 6), latestSeason = seasons.reduce((b, s) => (!b || s.k > b.k ? s : b), null);
+    const topA = topN(all.artists.secs, 6);
     const nSongs = all.tracks.secs.filter(v => v > 0).length;
     const rows = {
       story: { d: `One page for every year since ${years[0] || ''}`, n: years.length ? plural(years.length, 'year') : '', pics: [y1 != null && artistUrl(topN(itemStats(y1).artists.secs, 1)[0])] },
-      eras: { d: 'The stretches when one sound took over', n: eras.length ? plural(eras.length, 'era') : '', pics: [eras.length && artistUrl(eras[eras.length - 1].lead[0])] },
-      binges: { d: 'The songs you could not stop playing, season by season', n: seasons.length ? plural(seasons.length, 'season') : '', pics: [latestSeason && latestSeason.songs[0] && trackUrl(latestSeason.songs[0].t)] },
+      eras: { d: 'The months one sound took over, and the binges inside them', n: eras.length ? plural(eras.length, 'era') : '', pics: [eras.length && artistUrl(eras[eras.length - 1].lead[0])] },
       rediscover: { d: 'Old favorites worth playing again', n: forgotten ? `${fmtInt(forgotten)} forgotten` : '', pics: [fTop >= 0 && trackUrl(fTop)] },
       connections: { d: 'How your artists lead to one another', n: '', pics: topA.slice(1).map(artistUrl) },
       patterns: { d: 'When you listen, and how', n: '', pics: topA.map(artistUrl) },
@@ -2182,7 +2166,7 @@ function renderIssueNext(section) {
   el.hidden = false;
   el.innerHTML = `<a class="in-wrap" href="#/${r}"><span class="in-txt"><span class="in-name">${last ? 'Back to the start: ' : 'Next: '}${l}${ARROW_SVG}</span>${x ? `<span class="in-d">${esc(x.d)}</span>` : ''}</span>${x && x.pic ? `<img class="in-pic" src="${esc(x.pic)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</a>`;
 }
-const ALIASES = { '': 'story', overview: 'story', wrapped: 'story', library: 'explore', covers: 'explore', trends: 'patterns', habits: 'patterns', sessions: 'patterns', discovery: 'patterns', podcasts: 'patterns', onthisday: 'rediscover', binge: 'binges', timeline: 'binges', excluded: 'hidden', era: 'eras', lifecycles: 'eras', paths: 'connections', discover: 'connections' };
+const ALIASES = { '': 'story', overview: 'story', wrapped: 'story', library: 'explore', covers: 'explore', trends: 'patterns', habits: 'patterns', sessions: 'patterns', discovery: 'patterns', podcasts: 'patterns', onthisday: 'rediscover', binge: 'eras', binges: 'eras', timeline: 'eras', excluded: 'hidden', era: 'eras', lifecycles: 'eras', paths: 'connections', discover: 'connections' };
 // in-app history, so song and artist pages can offer a Back link to the screen you came from
 const HIST = [];
 let CUR_SECTION = 'story';
@@ -2212,7 +2196,7 @@ function route() {
   $('#issueNext').hidden = true;
   setTimeout(() => { if (location.hash === h || (!location.hash && h === '#/story')) renderIssueNext(nextFor); }, 60);
   document.title = `${navName ? navName + ', ' : ''}${PERSON.name} · Listening History`;
-  if (!((name === 'story' || name === 'eras' || name === 'binges') && args[1] != null || (name === 'story' || name === 'eras') && args[0])) window.scrollTo(0, 0);
+  if (!((name === 'story' || name === 'eras') && args[1] != null || (name === 'story' || name === 'eras') && args[0])) window.scrollTo(0, 0);
   view().focus({ preventScroll: true });
 }
 function invalidate() { memoStore.clear(); }
