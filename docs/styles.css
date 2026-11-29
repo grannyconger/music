@@ -190,6 +190,13 @@ button { font: inherit; color: inherit; }
 .mg-new { display: flex; gap: 12px; margin-top: 16px; max-width: 520px; }
 .mg-new .btn { flex: none; }
 @media (max-width: 600px) { .mg-chips, .mg-add, .mg-del { margin-left: 0; } .mg-new { flex-direction: column; } }
+.tweak { margin-top: 32px; padding-top: 20px; border-top: 2px solid var(--grid); }
+.tweak h3 { font-weight: 800; font-size: 20px; margin-bottom: 8px; }
+.tweak textarea { display: block; width: 100%; max-width: 640px; min-height: 96px; padding: 10px 12px; border: 2px solid var(--ink); background: var(--surface-1); color: var(--ink); font: inherit; resize: vertical; }
+.tw-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.tw-wait { color: var(--text-secondary); font-size: 15px; }
+.tw-msg { margin-top: 12px; font-weight: 600; }
+.tw-msg.err { color: var(--cherry-ink); }
 .filters-foot { margin-top: 20px; display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
 .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; margin-top: 18px; }
 .switch input { width: 40px; height: 22px; appearance: none; background: var(--axis); border-radius: 999px; position: relative; cursor: pointer; margin: 0; }

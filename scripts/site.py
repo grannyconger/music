@@ -31,6 +31,7 @@ def render(tpl, **vals):
 def main():
     reg = json.load(open(os.path.join(ROOT, 'config', 'users.json'), encoding='utf-8'))
     people, chat_url = reg['people'], reg.get('chat_url', '')
+    tweaks = reg.get('tweaks_firebase')  # public Firebase web config for the "Ask for a tweak" form, or None
     h = hashlib.sha256()
     for f in ('app.js', 'lock.js', 'picker.js', 'styles.css'):
         h.update(open(os.path.join(DOCS, f), 'rb').read())
@@ -60,7 +61,8 @@ def main():
         os.makedirs(d, exist_ok=True)
         html = render('app.html', V=v, NAME=esc(name), NAME_POSSESSIVE=esc(name + "'s"),
                       PERSON_JSON=json.dumps({'id': p['id'], 'name': name}, ensure_ascii=False).replace('<', '\\u003c'),
-                      CHAT_URL_JSON=json.dumps(chat_url))
+                      CHAT_URL_JSON=json.dumps(chat_url),
+                      TWEAKS_JSON=json.dumps(tweaks).replace('<', '\\u003c'))
         with open(os.path.join(d, 'index.html'), 'w', encoding='utf-8') as f:
             f.write(html)
     print(f'people.json: ' + ', '.join(f"{p['name']} ({p['status']})" for p in public) + f'; assets v={v}')

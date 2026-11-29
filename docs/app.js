@@ -2445,13 +2445,14 @@ function renderFilters(focus) {
   $('#filtersBody').innerHTML = `<label class="switch master"><input type="checkbox" id="personal" ${F.personal ? 'checked' : ''}><span>Use these filters</span></label>
     ${groups.map(([g, title]) => { const rs = D.meta.rules.filter(r => (r.group || 'personal') === g); return rs.length ? `<fieldset ${F.personal ? '' : 'disabled'}><legend>${title}</legend>${rs.map(r => `<label class="rule"><input type="checkbox" data-id="${esc(r.id)}" ${F.rules[r.id] ? 'checked' : ''}><span><span class="t">${esc(r.label)}</span><span class="d">${esc(r.description)} ${fmtInt(r.hours)} hours.</span></span></label>`).join('')}</fieldset>` : ''; }).join('')}
     ${myGroupsHtml()}
+    ${tweakHtml()}
     <p class="filters-foot"><a href="#/hidden">See what each filter hides</a><button type="button" class="btn ghost" id="rulesReset">Reset to defaults</button></p>
     <div class="filters-who"><p>This is ${esc(PERSON.name)}'s page. This device remembers the passcode.</p><p><a href="${esc(Lock.BASE)}?switch">Switch person</a><button type="button" class="btn ghost" id="forgetMe">Forget me on this device</button></p></div>`;
   $('#forgetMe').onclick = () => { Lock.forget(PERSON.id); location.href = Lock.BASE + '?switch'; };
   $('#personal').onchange = e => { F.personal = e.target.checked; store.set('lh-personal', F.personal); filtersChanged(); };
   $('#filtersBody').querySelectorAll('[data-id]').forEach(i => i.onchange = () => { F.rules[i.dataset.id] = i.checked; store.set('lh-rules', F.rules); filtersChanged(); });
   $('#rulesReset').onclick = () => { F.personal = true; F.rules = Object.fromEntries(D.meta.rules.map(r => [r.id, r.enabled])); store.set('lh-rules', F.rules); store.set('lh-personal', true); filtersChanged(); };
-  bindMyGroups();
+  bindMyGroups(); bindTweak();
   if (focus) { const el = $('#filtersBody').querySelector(focus); if (el) el.focus(); }
 }
 
@@ -2520,6 +2521,46 @@ function bindMyGroups() {
     };
     inp.onblur = () => setTimeout(() => { box.hidden = true; inp.setAttribute('aria-expanded', 'false'); }, 120);
   });
+}
+// ---- "Ask for a tweak": one text field saved to Firestore (musicTweaks) for Brian to turn into filters.
+// The Firebase SDK (pinned) loads only when someone sends a request. Rules allow create only.
+const FB_SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+let fbDb = null, tweakDraft = '', tweakState = '';
+async function tweakDb() {
+  if (fbDb) return fbDb;
+  const [{ initializeApp }, fs] = await Promise.all([import(FB_SDK + 'firebase-app.js'), import(FB_SDK + 'firebase-firestore-lite.js')]);
+  fbDb = { fs, db: fs.getFirestore(initializeApp(window.TWEAKS, 'tweaks')) };
+  return fbDb;
+}
+function tweakHtml() {
+  if (!window.TWEAKS) return '';
+  const wait = tweakCooldown();
+  const msg = tweakState === 'sent' ? `<p class="tw-msg ok" role="status">Got it. Brian will update your filters.</p>`
+    : tweakState === 'error' ? `<p class="tw-msg err" role="alert">That didn't send. Check your connection and try again. Your note is still here.</p>` : '';
+  return `<section class="tweak" aria-labelledby="twH"><h3 id="twH">Ask for a tweak</h3>
+    <p class="mg-intro">Something counted that shouldn't be? Describe it and Brian will add a filter for you.</p>
+    <form id="tweakForm"><label class="sr-only" for="tweakText">What should we change?</label>
+      <textarea id="tweakText" maxlength="1000" rows="3" placeholder="e.g. hide my kid's Disney playlist, ignore white noise at night">${esc(tweakDraft)}</textarea>
+      <div class="tw-row"><button type="submit" class="btn" ${tweakState === 'sending' || wait ? 'disabled' : ''}>${tweakState === 'sending' ? 'Sending' : tweakState === 'error' ? 'Retry' : 'Send to Brian'}</button>${wait && tweakState !== 'sent' ? `<span class="tw-wait">You can send another in a minute.</span>` : ''}</div>
+    </form>${msg}</section>`;
+}
+const tweakCooldown = () => Date.now() - (store.get('lh-tweakAt', 0) || 0) < 60000;
+function bindTweak() {
+  const f = $('#tweakForm'); if (!f) return;
+  const ta = $('#tweakText');
+  ta.oninput = () => { tweakDraft = ta.value; if (tweakState === 'sent') { tweakState = ''; } };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const text = ta.value.trim().slice(0, 1000);
+    if (!text || tweakState === 'sending' || tweakCooldown()) return;
+    tweakState = 'sending'; renderFilters('#tweakText');
+    try {
+      const { fs, db } = await tweakDb();
+      await fs.addDoc(fs.collection(db, 'musicTweaks'), { person: PERSON.id, text, createdAt: fs.serverTimestamp(), appVersion: String(window.BUILD || '').slice(0, 40), status: 'new' });
+      tweakState = 'sent'; tweakDraft = ''; store.set('lh-tweakAt', Date.now());
+    } catch (err) { console.warn('tweak', err); tweakState = 'error'; }
+    renderFilters(tweakState === 'error' ? '#tweakText' : null);
+  };
 }
 function filtersChanged() { searchIdx = null; renderFilters(); updateFilterBtn(); route(); }
 function updateFilterBtn() { const on = filtersOn(); $('#filtersBtn').innerHTML = `<svg class="wc-i" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg><span class="wc-t">What counts </span><span class="wc-n">${on ? `(${on} on)` : '(all plays)'}</span>${on ? `<span class="wc-b" aria-hidden="true">${on}</span>` : ''}`; $('#filtersBtn').title = on ? `${on} filters are on` : 'No filters are on'; }

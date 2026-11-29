@@ -20,3 +20,9 @@ alarm_candidates.json
 *Spotify Account Data*/
 *Streaming History*/
 StreamingHistory_*.json
+
+# Firebase admin key for scripts/tweaks.py
+config/firebase-admin.local.json
+*-firebase-adminsdk-*.json
+.firebase/
+firebase-debug.log
