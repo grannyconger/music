@@ -1,5 +1,5 @@
 {
-  "_help": "Per-person build settings. The raw export is found automatically: the newest ../exports/<id>/extended-* folder (set raw_data_dir, relative to the repo root, to override). home_timezone is used for home plays and VPN/unknown-country plays. publish_countries/publish_devices control whether trip, country and device data are written.",
+  "_help": "Per-person build settings. The raw export is found automatically: the newest ../exports/<id>/extended-* folder (set raw_data_dir, relative to the repo root, to override). home_timezone is used for home plays and VPN/unknown-country plays. publish_countries/publish_devices control whether trip, country and device data are written. early_label names the Story chapter for the thin years before the first full year (default \"Before <year>\").",
   "home_timezone": "America/New_York",
   "country_timezones": {
     "US": "America/New_York"
@@ -12,5 +12,6 @@
     "max_run_hours": 12
   },
   "publish_countries": false,
-  "publish_devices": false
+  "publish_devices": false,
+  "early_label": "Middle school"
 }

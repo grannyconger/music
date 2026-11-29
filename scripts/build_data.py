@@ -338,6 +338,7 @@ def dump(name, obj):
 meta = {
     'generated': datetime.now(timezone.utc).isoformat(timespec='seconds'),
     'home_timezone': settings['home_timezone'],
+    'early_label': settings.get('early_label') or None,
     'records_raw': len(recs) + dupes, 'duplicates_removed': dupes, 'records': len(recs),
     'reasons': REASONS,
     'rules': [{'id': ru['id'], 'label': ru['label'], 'description': ru.get('description', ''), 'enabled': ru['enabled'],

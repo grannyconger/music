@@ -118,7 +118,9 @@ const active = () => memo('active', () => {
 function scope(year = F.year) {
   return memo('scope', () => {
     const a = active(); if (year === 'all') return a;
-    const y = +year, s = new Uint8Array(P.n); for (let p = 0; p < P.n; p++) s[p] = a[p] && P.year[p] === y ? 1 : 0; return s;
+    const s = new Uint8Array(P.n);
+    if (year === EARLY) { const c = earlyCut(); for (let p = 0; p < P.n; p++) s[p] = a[p] && P.year[p] < c ? 1 : 0; return s; }
+    const y = +year; for (let p = 0; p < P.n; p++) s[p] = a[p] && P.year[p] === y ? 1 : 0; return s;
   }, true, year);
 }
 function scopeLabel(useYear = true) {
@@ -391,6 +393,15 @@ function coverRow(tracks, detailFn) {
 }
 const embed = (type, id) => id ? `<iframe class="embed" src="https://open.spotify.com/embed/${type}/${esc(id)}?utm_source=generator" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" title="Spotify player"></iframe>` : '';
 const storyYears = () => memo('storyYears', () => P.years.filter(y => itemStats(y).totals.music > 20 * 3600), false);
+/** Years before the first full Story year are too thin for a page each; for a person whose settings name it
+ *  (early_label, e.g. "Middle school") they make one early chapter */
+const EARLY = 'early';
+const earlyCut = () => storyYears()[0] ?? -Infinity;
+const earlyYears = () => memo('earlyYears', () => P.years.filter(y => y < earlyCut() && itemStats(y).totals.music > 0), false);
+const hasEarly = () => !!D.meta.early_label && earlyYears().length > 0 && itemStats(EARLY).totals.music > 2 * 3600;
+const earlyLabel = () => D.meta.early_label;
+const earlySpan = () => { const e = earlyYears(), a = e[0], b = e[e.length - 1]; return a === b ? String(a) : `${a}–${String(b).slice(-2)}`; };
+const inYear = (p, Y) => Y === EARLY ? P.year[p] < earlyCut() : P.year[p] === Y;
 function yearPicker(cur, onPick, includeAll = true) {
   const ys = storyYears();
   const html = `<nav class="picker" aria-label="Year">${includeAll ? `<button type="button" data-y="all" class="${cur === 'all' ? 'on' : ''}">All years</button>` : ''}${ys.map(y => `<button type="button" data-y="${y}" class="${+cur === y ? 'on' : ''}">${y}</button>`).join('')}</nav>`;
@@ -475,11 +486,11 @@ function yearFacts(Y) {
     const st = itemStats(Y), act = active(), firstA = firstSeen('artist');
     const dayS = new Map(); let run = { n: 0 }, cur = { id: -1, n: 0 };
     for (let p = 0; p < P.n; p++) {
-      if (!act[p] || P.year[p] !== Y) continue;
+      if (!act[p] || !inYear(p, Y)) continue;
       dayS.set(P.day[p], (dayS.get(P.day[p]) || 0) + P.s[p]);
       if (P.k[p] === 0) { if (P.i[p] === cur.id) cur.n++; else cur = { id: P.i[p], n: 1 }; if (cur.n > run.n) run = { ...cur }; }
     }
-    const newArtists = topN(st.artists.secs, 1e9).filter(a => dateOf(firstA[a]).getUTCFullYear() === Y);
+    const newArtists = topN(st.artists.secs, 1e9).filter(a => Y === EARLY || dateOf(firstA[a]).getUTCFullYear() === Y);
     const bestDay = [...dayS].sort((a, b) => b[1] - a[1])[0];
     return { st, newArtists, bestDay, run, topAlbum: topN(st.albums.secs, 1, j => !!albumUrl(j))[0] ?? topN(st.albums.secs, 1)[0] };
   }, true, Y);
@@ -488,19 +499,20 @@ V.story = ([yr]) => {
   const all = allTime(), T = all.totals, years = storyYears();
   if (!years.length) { view().innerHTML = `<section class="page-intro"><h1>Story</h1><p>${esc(filterNote())} There is not enough listening to tell a story.</p></section>`; return; }
   const nArtists = all.artists.secs.filter(v => v > 0).length;
-  const Y = years.includes(+yr) ? +yr : years[years.length - 1], i = years.indexOf(Y);
-  const prev = years[i - 1], next = years[i + 1];
+  const seq = hasEarly() ? [EARLY, ...years] : years;
+  const Y = yr === EARLY && hasEarly() ? EARLY : years.includes(+yr) ? +yr : years[years.length - 1], i = seq.indexOf(Y);
+  const prev = seq[i - 1], next = seq[i + 1], lbl = y => y === EARLY ? earlyLabel() : String(y);
   view().innerHTML = `
     <section class="cover-page">
-      <h1>Your music, ${years[0]} to ${years[years.length - 1]}</h1>
+      <h1>Your music, ${hasEarly() ? earlyYears()[0] : years[0]} to ${years[years.length - 1]}</h1>
       <p>${fmtInt(T.total / 3600)} hours of music across ${fmtInt(nArtists)} artists, starting in ${MONTH[dateOf(T.first).getUTCMonth()]} ${dateOf(T.first).getUTCFullYear()}.</p>
-      <nav class="ribbon" aria-label="Years">${years.map(y => { const f = yearFacts(y), al = f.topAlbum; return `<a href="#/story/${y}" class="${y === Y ? 'on' : ''}" ${y === Y ? 'aria-current="page"' : ''}>${img(al != null ? albumUrl(al) : null, String(y), 'cover')}<span>${y}</span></a>`; }).join('')}</nav>
+      <nav class="ribbon" aria-label="Years">${seq.map(y => { const f = yearFacts(y), al = f.topAlbum; return `<a href="#/story/${y}" class="${y === Y ? 'on' : ''}${y === EARLY ? ' early' : ''}" ${y === Y ? 'aria-current="page"' : ''}>${img(al != null ? albumUrl(al) : null, lbl(y), 'cover')}<span>${esc(lbl(y))}</span></a>`; }).join('')}</nav>
       <p class="note">${esc(filterNote())}</p>
     </section>
     ${chapter(Y)}
     <nav class="page-turn" aria-label="Turn the page">
-      ${prev ? `<a href="#/story/${prev}" class="prev" aria-label="Previous year, ${prev}">${ARROW_SVG}<span class="y">${prev}</span></a>` : '<span></span>'}
-      ${next ? `<a href="#/story/${next}" class="next" aria-label="Next year, ${next}"><span class="y">${next}</span>${ARROW_SVG}</a>` : '<span></span>'}
+      ${prev != null ? `<a href="#/story/${prev}" class="prev" aria-label="Previous, ${esc(lbl(prev))}">${ARROW_SVG}<span class="y">${esc(lbl(prev))}</span></a>` : '<span></span>'}
+      ${next != null ? `<a href="#/story/${next}" class="next" aria-label="Next, ${esc(lbl(next))}"><span class="y">${esc(lbl(next))}</span>${ARROW_SVG}</a>` : '<span></span>'}
     </nav>`;
   if (yr) requestAnimationFrame(() => { const el = $('.spread'); if (el && el.getBoundingClientRect().top > innerHeight * 0.6) jumpTo('y' + Y, false); else if (el && el.getBoundingClientRect().top < 0) jumpTo('y' + Y, false); });
 };
@@ -514,15 +526,19 @@ function chapter(Y) {
   const sups = [];
   if (tt != null) sups.push(superlative('Most played', tt, `${fmtInt(st.tracks.plays[tt])} plays`));
   if (f.run.n >= 5 && f.run.id !== tt) sups.push(superlative('Most on repeat', f.run.id, `${f.run.n} times in a row`));
-  if (albumSong != null) sups.push(superlative('Album of the year', albumSong, '', true));
-  if (newSong != null && newSong !== tt) sups.push(superlative('Best newcomer', newSong, `${fmtH(st.artists.secs[newcomer])} in your first year`));
-  const songs = topN(st.tracks.plays, 10);
+  if (albumSong != null) sups.push(superlative(Y === EARLY ? 'Top album' : 'Album of the year', albumSong, '', true));
+  if (Y !== EARLY && newSong != null && newSong !== tt) sups.push(superlative('Best newcomer', newSong, `${fmtH(st.artists.secs[newcomer])} in your first year`));
+  const songs = topN(st.tracks.plays, 10), early = Y === EARLY, name = early ? earlyLabel() : String(Y);
+  const nA = st.artists.secs.filter(v => v > 0).length, ey = earlyYears();
+  const lede = early
+    ? `${esc(name)}, ${ey[0]} to ${ey[ey.length - 1]}: ${fmtH(T.total)} of music across ${fmtInt(nA)} artists${f.bestDay ? `. Your biggest day was ${fmtDay(f.bestDay[0])} with ${fmtH(f.bestDay[1])}` : ''}.`
+    : `${fmtInt(T.total / 3600)} hours of music, ${fmtInt(f.newArtists.length)} artists heard for the first time${f.bestDay ? `, and your biggest day was ${fmtDay(f.bestDay[0]).replace(/, \d+$/, '')} with ${fmtH(f.bestDay[1])}` : ''}.`;
   const heroUrl = ta != null ? bigUrl(artistUrl(ta)) : null;
   return `<section class="spread" id="y${Y}" aria-labelledby="h${Y}">
-    <div class="spread-hero">${heroUrl ? `<img src="${esc(heroUrl)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="year" aria-hidden="true">${Y}</div></div>
+    <div class="spread-hero">${heroUrl ? `<img src="${esc(heroUrl)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="year" aria-hidden="true">${early ? earlySpan() : Y}</div></div>
     <div class="spread-head">
-      <h2 id="h${Y}">${ta != null ? `${artistLink(ta)} was your top artist` : `${Y}`}</h2>
-      <p class="spread-lede">${fmtInt(T.total / 3600)} hours of music, ${fmtInt(f.newArtists.length)} artists heard for the first time${f.bestDay ? `, and your biggest day was ${fmtDay(f.bestDay[0]).replace(/, \d+$/, '')} with ${fmtH(f.bestDay[1])}` : ''}.</p>
+      <h2 id="h${Y}">${ta != null ? `${artistLink(ta)} was your top artist` : esc(name)}</h2>
+      <p class="spread-lede">${lede}</p>
     </div>
     <div class="spread-port">${artistPortraits(topN(st.artists.secs, 8), a => fmtH(st.artists.secs[a]))}</div>
     <div class="gutter" aria-hidden="true"></div>
@@ -530,10 +546,10 @@ function chapter(Y) {
       <h3 class="slab">Superlatives</h3>
       ${sups.join('')}
     </div>
-    ${setlist(Y)}
+    ${early ? '' : setlist(Y)}
     <details class="spread-songs">
-      <summary><span class="slab">Top 10 songs of ${Y}</span><span class="open-lbl">Show the list</span></summary>
-      ${mixTools(songs, `My top songs of ${Y}`, `My 10 most played songs of ${Y}, from my listening history.`)}
+      <summary><span class="slab">Top 10 songs${early ? `, ${esc(name.toLowerCase())}` : ` of ${Y}`}</span><span class="open-lbl">Show the list</span></summary>
+      ${early ? mixTools(songs, `My top songs, ${name}`, `My 10 most played songs from ${ey[0]} to ${ey[ey.length - 1]}, from my listening history.`) : mixTools(songs, `My top songs of ${Y}`, `My 10 most played songs of ${Y}, from my listening history.`)}
       <ol class="rank-list two-col">${songs.map((t, i) => songRow(t, fmtInt(st.tracks.plays[t]) + ' plays', i + 1)).join('')}</ol>
     </details>
   </section>`;
