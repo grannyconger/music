@@ -38,5 +38,11 @@
       "name": "Luke",
       "status": "live"
     }
-  ]
+  ],
+  "tweaks_firebase": {
+    "apiKey": "AIzaSyBVyYgPt5_azp8PNXLzloRsNXzYrHyv2jk",
+    "authDomain": "coachw-music.firebaseapp.com",
+    "projectId": "coachw-music",
+    "appId": "1:498908156762:web:1d484d6de42485d6edd963"
+  }
 }
