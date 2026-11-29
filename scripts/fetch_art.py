@@ -205,7 +205,8 @@ def oembed_mode():
             jobs.append(('shows', s, 'episode', lib['episodes'][e][2]))
     for b in book_secs:
         if str(b) not in art['books']:
-            jobs.append(('books', b, 'audiobook', lib['books'][b][1]))
+            # Spotify's oEmbed times out (504) on /audiobook/ links, but the same id as /show/ returns the cover
+            jobs.append(('books', b, 'show', lib['books'][b][1]))
     print(f'oEmbed: {len(jobs)} lookups')
     done = 0
     with ThreadPoolExecutor(6) as ex:
