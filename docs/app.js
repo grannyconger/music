@@ -84,14 +84,36 @@ function decode(pl) {
 // ---------------------------------------------------------------- filters & memo
 function ruleMask() { let m = 0; for (const r of D.meta.rules) if (F.rules[r.id]) m |= 1 << r.bit; return m; }
 const effMask = () => (F.personal ? ruleMask() : 0);
+
+// My groups: artists a person chose to hide, saved on this device (lh:<id>:groups) and applied
+// instantly, no rebuild. Artists are kept by name so groups survive a fresh export.
+// Shape: [{ id, name, on, artists: [name] }]
+let GROUPS = (() => { const g = store.get('lh-groups', []); return Array.isArray(g) ? g.filter(x => x && Array.isArray(x.artists)) : []; })();
+let GVER = 0, GSET = null, AIDX = null;
+const liveGroups = () => (F.personal ? GROUPS.filter(g => g.on && g.artists.length) : []);
+const artistIndex = () => AIDX || (AIDX = new Map(D.lib.artists.map((a, j) => [a, j])));
+function groupSet() { // 1 for each artist hidden by a group that is on
+  if (GSET) return GSET;
+  const s = new Uint8Array(D.lib.artists.length), idx = artistIndex();
+  liveGroups().forEach(g => g.artists.forEach(n => { const j = idx.get(n); if (j != null) s[j] = 1; }));
+  return (GSET = s);
+}
+function saveGroups() { store.set('lh-groups', GROUPS); GVER++; GSET = null; }
+/** how many filters are on: build rules plus My groups */
+const filtersOn = () => (F.personal ? D.meta.rules.filter(r => F.rules[r.id]).length + liveGroups().length : 0);
+
 const memoStore = new Map();
 function memo(name, fn, withYear = true, year = F.year) {
-  const key = `${name}|${effMask()}|${withYear ? year : '*'}`;
+  const key = `${name}|${effMask()}|${F.personal ? GVER : 0}|${withYear ? year : '*'}`;
   if (!memoStore.has(key)) memoStore.set(key, fn());
   return memoStore.get(key);
 }
 /** active: personal filter only (all years) */
-const active = () => memo('active', () => { const m = effMask(), a = new Uint8Array(P.n); for (let p = 0; p < P.n; p++) a[p] = (P.x[p] & m) ? 0 : 1; return a; }, false);
+const active = () => memo('active', () => {
+  const m = effMask(), g = liveGroups().length ? groupSet() : null, a = new Uint8Array(P.n);
+  for (let p = 0; p < P.n; p++) a[p] = (P.x[p] & m) || (g && P.artist[p] >= 0 && g[P.artist[p]]) ? 0 : 1;
+  return a;
+}, false);
 /** scope: personal filter + global year filter (or a given year) */
 function scope(year = F.year) {
   return memo('scope', () => {
@@ -380,10 +402,13 @@ function yearPicker(cur, onPick, includeAll = true) {
   return { html, bind: root => root.querySelectorAll('.picker [data-y]').forEach(b => b.onclick = () => onPick(b.dataset.y === 'all' ? 'all' : +b.dataset.y)) };
 }
 function filterNote() {
-  const on = D.meta.rules.filter(r => F.rules[r.id]);
-  if (!F.personal || !on.length) return 'Showing everything you played.';
+  const on = D.meta.rules.filter(r => F.rules[r.id]), mine = liveGroups();
+  if (!F.personal || (!on.length && !mine.length)) return 'Showing everything you played.';
   const genres = on.filter(r => r.group === 'genre').map(r => r.short || r.label.toLowerCase());
-  return `Showing your personal listening${genres.length ? `, without ${genres.join(' or ')} artists` : ''}.`;
+  const parts = [];
+  if (genres.length) parts.push(`${genres.join(' or ')} artists`);
+  if (mine.length) parts.push(mine.length === 1 ? `your “${mine[0].name}” group` : `${mine.length} of your groups`);
+  return `Showing your personal listening${parts.length ? `, without ${parts.join(' or ')}` : ''}.`;
 }
 const lastT = () => P.t[P.n - 1];
 const monthName = t => `${MONTH[dateOf(t).getUTCMonth()]} ${dateOf(t).getUTCFullYear()}`;
@@ -1654,7 +1679,10 @@ V.hidden = () => {
   for (let p = 0; p < P.n; p++) { const x = P.x[p]; if (!x) continue; rules.forEach((r, i) => { if (x >> r.bit & 1) { const key = P.k[p] + ':' + P.i[p]; const o = per[i].get(key) || { p, n: 0, s: 0 }; o.n++; o.s += P.s[p]; per[i].set(key, o); } }); }
   view().innerHTML = `<section class="page-intro"><h1>What's hidden</h1><p>Each filter and the plays it leaves out. Turn filters on or off with What counts at the top.</p></section>` +
     rules.map((r, i) => `<section class="block"><h2>${esc(r.label)}</h2><p class="sub">${F.rules[r.id] && F.personal ? 'Hidden now.' : 'Shown now.'} ${esc(r.description)} ${fmtInt(r.plays)} plays, ${r.hours} hours.</p>
-      ${rankList([...per[i].values()].sort((a, b) => b.s - a.s).slice(0, 10).map(o => { const pl = playLabel(o.p); return { url: pl.url, title: pl.title, sub: pl.sub, value: `${fmtInt(o.n)} plays` }; }))}</section>`).join('');
+      ${rankList([...per[i].values()].sort((a, b) => b.s - a.s).slice(0, 10).map(o => { const pl = playLabel(o.p); return { url: pl.url, title: pl.title, sub: pl.sub, value: `${fmtInt(o.n)} plays` }; }))}</section>`).join('') +
+    GROUPS.filter(g => g.artists.length).map(g => { const idx = artistIndex(), raw = rawArtistSecs(), js = g.artists.map(n => idx.get(n)).filter(j => j != null).sort((a, b) => raw[b] - raw[a]);
+      return `<section class="block"><h2>My group: ${esc(g.name)}</h2><p class="sub">${g.on && F.personal ? 'Hidden now.' : 'Shown now.'} Artists you added yourself on this device. ${fmtInt(Math.round(groupHours(g)))} hours.</p>
+      ${rankList(js.slice(0, 10).map(j => ({ url: artistUrl(j), title: D.lib.artists[j], titleHtml: artistLink(j), value: fmtH(raw[j]), round: true })))}</section>`; }).join('');
 };
 
 // ---------------- Friends: how your listening lines up with everyone else's (data/social.bin, summaries only)
@@ -1884,7 +1912,7 @@ const CHAT_TOOLS = {
       years: P.years.map(y => ({ year: y, music_hours: hrs1(itemStats(y).totals.music) })),
       top_artists: topN(st.artists.secs, 10).map(a => ({ artist: D.lib.artists[a], hours: hrs1(st.artists.secs[a]) })),
       top_songs: topN(st.tracks.plays, 10).map(t => ({ ...songOut(t), plays: st.tracks.plays[t] })),
-      filters_on: F.personal ? D.meta.rules.filter(r => F.rules[r.id]).map(r => r.label) : [] };
+      filters_on: F.personal ? D.meta.rules.filter(r => F.rules[r.id]).map(r => r.label).concat(liveGroups().map(g => 'My group: ' + g.name)) : [] };
   },
   top_items({ kind, year, month, by, limit }) {
     limit = Math.max(1, Math.min(50, limit || 10));
@@ -2412,19 +2440,89 @@ function renderSearch() {
 function closeSearch() { const b = $('#searchResults'); if (b) { b.hidden = true; $('#search').setAttribute('aria-expanded', 'false'); } }
 
 // filters panel ("What counts")
-function renderFilters() {
+function renderFilters(focus) {
   const groups = [['genre', 'Leave out these artists'], ['personal', 'Not your own listening']];
   $('#filtersBody').innerHTML = `<label class="switch master"><input type="checkbox" id="personal" ${F.personal ? 'checked' : ''}><span>Use these filters</span></label>
     ${groups.map(([g, title]) => { const rs = D.meta.rules.filter(r => (r.group || 'personal') === g); return rs.length ? `<fieldset ${F.personal ? '' : 'disabled'}><legend>${title}</legend>${rs.map(r => `<label class="rule"><input type="checkbox" data-id="${esc(r.id)}" ${F.rules[r.id] ? 'checked' : ''}><span><span class="t">${esc(r.label)}</span><span class="d">${esc(r.description)} ${fmtInt(r.hours)} hours.</span></span></label>`).join('')}</fieldset>` : ''; }).join('')}
+    ${myGroupsHtml()}
     <p class="filters-foot"><a href="#/hidden">See what each filter hides</a><button type="button" class="btn ghost" id="rulesReset">Reset to defaults</button></p>
     <div class="filters-who"><p>This is ${esc(PERSON.name)}'s page. This device remembers the passcode.</p><p><a href="${esc(Lock.BASE)}?switch">Switch person</a><button type="button" class="btn ghost" id="forgetMe">Forget me on this device</button></p></div>`;
   $('#forgetMe').onclick = () => { Lock.forget(PERSON.id); location.href = Lock.BASE + '?switch'; };
   $('#personal').onchange = e => { F.personal = e.target.checked; store.set('lh-personal', F.personal); filtersChanged(); };
   $('#filtersBody').querySelectorAll('[data-id]').forEach(i => i.onchange = () => { F.rules[i.dataset.id] = i.checked; store.set('lh-rules', F.rules); filtersChanged(); });
   $('#rulesReset').onclick = () => { F.personal = true; F.rules = Object.fromEntries(D.meta.rules.map(r => [r.id, r.enabled])); store.set('lh-rules', F.rules); store.set('lh-personal', true); filtersChanged(); };
+  bindMyGroups();
+  if (focus) { const el = $('#filtersBody').querySelector(focus); if (el) el.focus(); }
+}
+
+// ---- My groups panel
+let RAW_ARTIST = null; // all-time seconds per artist with no filters, for ranking suggestions and group sizes
+function rawArtistSecs() {
+  if (RAW_ARTIST) return RAW_ARTIST;
+  const s = new Float64Array(D.lib.artists.length);
+  for (let p = 0; p < P.n; p++) if (P.artist[p] >= 0) s[P.artist[p]] += P.s[p];
+  return (RAW_ARTIST = s);
+}
+function groupHours(g) { const idx = artistIndex(), raw = rawArtistSecs(); let t = 0; g.artists.forEach(n => { const j = idx.get(n); if (j != null) t += raw[j]; }); return t / 3600; }
+function myGroupsHtml() {
+  const cards = GROUPS.map(g => {
+    const n = g.artists.length, h = groupHours(g);
+    return `<div class="mg" data-g="${esc(g.id)}">
+      <label class="rule"><input type="checkbox" data-gon="${esc(g.id)}" ${g.on ? 'checked' : ''} ${n ? '' : 'disabled'}><span><span class="t">${esc(g.name)}</span><span class="d">${n ? `${n} ${n === 1 ? 'artist' : 'artists'}, ${fmtInt(Math.round(h))} hours.` : 'No artists yet. Add some below.'}</span></span></label>
+      ${n ? `<ul class="mg-chips">${g.artists.map((a, i) => `<li><span>${esc(a)}</span><button type="button" class="mg-x" data-rm="${i}" aria-label="Take ${esc(a)} out of ${esc(g.name)}">×</button></li>`).join('')}</ul>` : ''}
+      <div class="mg-add"><input type="search" data-add="${esc(g.id)}" placeholder="Add an artist" aria-label="Add an artist to ${esc(g.name)}" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"><div class="mg-sug" role="listbox" hidden></div></div>
+      <button type="button" class="mg-del" data-del="${esc(g.id)}">Delete group</button>
+    </div>`;
+  }).join('');
+  return `<fieldset class="mygroups" ${F.personal ? '' : 'disabled'}><legend>My groups</legend>
+    <p class="mg-intro">Hide artists you don't want counted, like a kid's playlist or a roommate's band. This saves on this device only.</p>
+    ${cards}
+    <form class="mg-new" id="mgNew"><input name="n" maxlength="40" placeholder="Name a new group" aria-label="Name a new group" required><button type="submit" class="btn">Add group</button></form>
+  </fieldset>`;
+}
+function artistSuggest(q, exclude) {
+  q = q.trim().toLowerCase(); if (q.length < 2) return [];
+  const raw = rawArtistSecs(), A = D.lib.artists, starts = [], has = [];
+  for (let j = 0; j < A.length; j++) {
+    if (!raw[j] || exclude.has(A[j])) continue;
+    const lc = A[j].toLowerCase(), i = lc.indexOf(q);
+    if (i === 0 || lc.includes(' ' + q)) starts.push(j); else if (i > 0) has.push(j);
+  }
+  const by = (a, b) => raw[b] - raw[a];
+  return starts.sort(by).concat(has.sort(by)).slice(0, 6);
+}
+function groupChanged(g, focus) { saveGroups(); if (g && !g.artists.length) g.on = false; searchIdx = null; renderFilters(focus); updateFilterBtn(); route(); }
+function bindMyGroups() {
+  const body = $('#filtersBody'), byId = id => GROUPS.find(g => g.id === id);
+  $('#mgNew').onsubmit = e => {
+    e.preventDefault(); const name = e.target.n.value.trim().slice(0, 40); if (!name) return;
+    const g = { id: 'g' + Date.now().toString(36), name, on: true, artists: [] };
+    GROUPS.push(g); groupChanged(null, `[data-add="${g.id}"]`);
+  };
+  body.querySelectorAll('[data-gon]').forEach(i => i.onchange = () => { const g = byId(i.dataset.gon); g.on = i.checked; groupChanged(g); });
+  body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { GROUPS = GROUPS.filter(g => g.id !== b.dataset.del); groupChanged(null, '#mgNew input'); });
+  body.querySelectorAll('.mg [data-rm]').forEach(b => b.onclick = () => { const g = byId(b.closest('.mg').dataset.g); g.artists.splice(+b.dataset.rm, 1); groupChanged(g, `[data-add="${g.id}"]`); });
+  body.querySelectorAll('[data-add]').forEach(inp => {
+    const g = byId(inp.dataset.add), box = inp.nextElementSibling; let sel = 0, res = [];
+    const add = j => { if (j == null) return; g.artists.push(D.lib.artists[j]); g.on = true; groupChanged(g, `[data-add="${g.id}"]`); };
+    const draw = () => {
+      res = artistSuggest(inp.value, new Set(g.artists)); sel = Math.min(sel, Math.max(0, res.length - 1));
+      box.hidden = !res.length; inp.setAttribute('aria-expanded', String(!!res.length));
+      box.innerHTML = res.map((j, i) => `<button type="button" role="option" aria-selected="${i === sel}" data-j="${j}">${img(artistUrl(j), D.lib.artists[j], 'sm round')}<span>${esc(D.lib.artists[j])}</span><span class="h">${rawArtistSecs()[j] < 3600 ? 'under 1 h' : fmtInt(Math.round(rawArtistSecs()[j] / 3600)) + ' h'}</span></button>`).join('');
+      box.querySelectorAll('[data-j]').forEach(b => b.onmousedown = e => { e.preventDefault(); add(+b.dataset.j); });
+    };
+    inp.oninput = () => { sel = 0; draw(); };
+    inp.onkeydown = e => {
+      if (e.key === 'ArrowDown' && res.length) { e.preventDefault(); sel = (sel + 1) % res.length; draw(); }
+      else if (e.key === 'ArrowUp' && res.length) { e.preventDefault(); sel = (sel - 1 + res.length) % res.length; draw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); add(res[sel]); }
+      else if (e.key === 'Escape' && !box.hidden) { e.stopPropagation(); e.preventDefault(); inp.value = ''; draw(); }
+    };
+    inp.onblur = () => setTimeout(() => { box.hidden = true; inp.setAttribute('aria-expanded', 'false'); }, 120);
+  });
 }
 function filtersChanged() { searchIdx = null; renderFilters(); updateFilterBtn(); route(); }
-function updateFilterBtn() { const on = F.personal ? D.meta.rules.filter(r => F.rules[r.id]).length : 0; $('#filtersBtn').innerHTML = `<svg class="wc-i" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg><span class="wc-t">What counts </span><span class="wc-n">${on ? `(${on} on)` : '(all plays)'}</span>${on ? `<span class="wc-b" aria-hidden="true">${on}</span>` : ''}`; $('#filtersBtn').title = on ? `${on} filters are on` : 'No filters are on'; }
+function updateFilterBtn() { const on = filtersOn(); $('#filtersBtn').innerHTML = `<svg class="wc-i" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M6 12h12M10 18h4" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg><span class="wc-t">What counts </span><span class="wc-n">${on ? `(${on} on)` : '(all plays)'}</span>${on ? `<span class="wc-b" aria-hidden="true">${on}</span>` : ''}`; $('#filtersBtn').title = on ? `${on} filters are on` : 'No filters are on'; }
 
 // ---------------- opening the page: passcode, download, errors
 function gate(html) { document.body.classList.add('locked'); view().innerHTML = `<section class="gate">${html}</section>`; }

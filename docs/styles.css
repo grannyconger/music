@@ -170,6 +170,26 @@ button { font: inherit; color: inherit; }
 .rule input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--fill); flex: none; }
 .rule .t { display: block; font-weight: 600; }
 .rule .d { display: block; font-size: 15px; color: var(--text-secondary); }
+.filters .mygroups { display: block; margin-top: 32px; padding-top: 20px; border-top: 2px solid var(--grid); }
+.mg-intro { color: var(--text-secondary); max-width: 60ch; margin-bottom: 8px; }
+.mg { padding: 12px 0 16px; border-bottom: 1px solid var(--grid); }
+.mg-chips { list-style: none; margin: 4px 0 8px 32px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.mg-chips li { display: inline-flex; align-items: center; gap: 2px; padding-left: 12px; border: 2px solid var(--ink); font-weight: 600; font-size: 15px; }
+.mg-x { border: 0; min-width: 44px; min-height: 36px; padding: 0 8px; background: none; color: var(--ink); box-shadow: none; font-size: 20px; line-height: 1; }
+.mg-x:hover, .mg-x:focus-visible { background: none; box-shadow: none; color: var(--cherry-ink); }
+.mg-add { position: relative; margin-left: 32px; max-width: 420px; }
+.mg-add input, .mg-new input { width: 100%; min-height: 44px; padding: 8px 12px; border: 2px solid var(--ink); background: var(--surface-1); color: var(--ink); font: inherit; }
+.mg-sug { position: absolute; z-index: 3; top: 100%; left: 0; right: 0; background: var(--surface-1); border: 2px solid var(--ink); border-top: 0; box-shadow: var(--lift); }
+.mg-sug button { border: 0; border-radius: 0; display: flex; width: 100%; align-items: center; gap: 12px; padding: 8px 12px; min-height: 44px; background: none; color: var(--ink); box-shadow: none; text-align: left; font-weight: 600; }
+.mg-sug button span:nth-child(2) { flex: 1; }
+.mg-sug .h { color: var(--text-secondary); font-weight: 400; font-size: 15px; }
+.mg-sug button[aria-selected="true"], .mg-sug button:hover { background: var(--fill); color: var(--surface-1); box-shadow: none; }
+.mg-sug button[aria-selected="true"] .h, .mg-sug button:hover .h { color: inherit; }
+.mg-del { border: 0; margin: 8px 0 0 32px; padding: 8px 0; background: none; box-shadow: none; color: var(--text-secondary); text-decoration: underline; font-weight: 600; }
+.mg-del:hover { background: none; box-shadow: none; color: var(--cherry-ink); }
+.mg-new { display: flex; gap: 12px; margin-top: 16px; max-width: 520px; }
+.mg-new .btn { flex: none; }
+@media (max-width: 600px) { .mg-chips, .mg-add, .mg-del { margin-left: 0; } .mg-new { flex-direction: column; } }
 .filters-foot { margin-top: 20px; display: flex; gap: 28px; align-items: center; flex-wrap: wrap; }
 .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 600; margin-top: 18px; }
 .switch input { width: 40px; height: 22px; appearance: none; background: var(--axis); border-radius: 999px; position: relative; cursor: pointer; margin: 0; }
