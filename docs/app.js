@@ -510,12 +510,63 @@ function chapter(Y) {
       <h3 class="slab">Superlatives</h3>
       ${sups.join('')}
     </div>
+    ${setlist(Y)}
     <details class="spread-songs">
       <summary><span class="slab">Top 10 songs of ${Y}</span><span class="open-lbl">Show the list</span></summary>
       ${mixTools(songs, `My top songs of ${Y}`, `My 10 most played songs of ${Y}, from my listening history.`)}
       <ol class="rank-list two-col">${songs.map((t, i) => songRow(t, fmtInt(st.tracks.plays[t]) + ' plays', i + 1)).join('')}</ol>
     </details>
   </section>`;
+}
+
+// The setlist: the song that defined each month (plays that month squared over lifetime plays, the score Eras uses),
+// each song used once, with the year's first play as the opening act and its last play as the encore
+function setlistData(Y) {
+  return memo('setlist', () => {
+    const act = active(), life = trackStatsAll().plays, months = Array.from({ length: 12 }, () => new Map());
+    let first = -1, last = -1;
+    for (let p = 0; p < P.n; p++) {
+      if (!act[p] || P.k[p] !== 0 || P.year[p] !== Y || P.s[p] < 30) continue;
+      if (first < 0) first = p; last = p;
+      const m = months[P.mon[p]]; m.set(P.i[p], (m.get(P.i[p]) || 0) + 1);
+    }
+    if (first < 0) return null;
+    const used = new Set(), rows = [];
+    months.forEach((m, mi) => {
+      const best = [...m].filter(([t, c]) => c >= 3 && !used.has(t)).map(([t, c]) => [t, c, c * c / (life[t] || c)]).sort((a, b) => b[2] - a[2])[0];
+      if (best) { used.add(best[0]); rows.push({ m: mi, t: best[0], n: best[1] }); }
+    });
+    return { rows, open: P.i[first], openT: P.t[first], close: P.i[last], closeT: P.t[last], done: lastT() >= Date.UTC(Y + 1, 0, 1) / 1000 };
+  }, true, Y);
+}
+const RING_SVG = '<svg class="sl-ring" viewBox="0 0 84 48" aria-hidden="true"><path pathLength="1" d="M14 30C8 18 24 6 46 6c20 0 34 8 33 19-1 12-18 18-38 17C20 41 5 34 6 24c1-7 9-12 18-15"/></svg>';
+function setlist(Y) {
+  const s = setlistData(Y); if (!s || s.rows.length < 6) return '';
+  const L = D.lib;
+  const row = (lbl, t, detail, cls = '') => {
+    const [name, ai, , id] = L.tracks[t];
+    return `<li class="sl-row ${cls}"><span class="sl-m">${RING_SVG}<span>${lbl}</span></span><span class="sl-txt"><span class="t">${trackLink(t)}</span><span class="a">${artistLink(ai)}, ${esc(detail)}</span></span>${img(trackUrl(t), name, 'sm')}${playBtn('track', id, name)}</li>`;
+  };
+  const when = t => `${fmtMD(t)}, ${fmtTime(t)}`;
+  const lines = [row('Opening act', s.open, `the first song of ${Y}, ${when(s.openT)}`, 'sl-end')]
+    .concat(s.rows.map(r => row(MON[r.m], r.t, `${r.n} plays in ${MONTH[r.m]}`)))
+    .concat(s.closeT !== s.openT ? [row(s.done ? 'Encore' : 'Latest', s.close, s.done ? `the last song of ${Y}, ${when(s.closeT)}` : `the most recent play, ${when(s.closeT)}`, 'sl-end')] : []);
+  const firstId = [s.open, ...s.rows.map(r => r.t)].map(t => L.tracks[t][3]).find(Boolean);
+  return `<div class="setlist" data-queue="The ${Y} setlist">
+    <div class="sl-head">
+      <h3 class="slab">The ${Y} setlist</h3>
+      <p>The song that defined each month, in the order the year played them.</p>
+      ${firstId ? `<button class="btn" type="button" data-play="track:${esc(firstId)}">${PLAY_SVG} Play the setlist</button>` : ''}
+    </div>
+    <ol class="sl-sheet">${lines.join('')}</ol>
+  </div>`;
+}
+// the setlist sheet drops onto the page the first time it scrolls into view
+let landObs = null;
+function landSheets() {
+  if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!landObs) landObs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('landed'); landObs.unobserve(e.target); } }), { threshold: 0.15 });
+  view().querySelectorAll('.setlist:not(.landed)').forEach(el => { el.classList.add('pre'); landObs.observe(el); });
 }
 
 // ---------------- Rediscover
@@ -2056,10 +2107,57 @@ V.ask = () => {
 V.notfound = () => { view().innerHTML = '<section class="page-intro"><h1>This page does not exist</h1><p><a href="#/">Go to your story</a></p></section>'; };
 
 // ================================================================ chrome: router, player, search, filters
-const NAV = [['story', 'Story'], ['eras', 'Eras'], ['rediscover', 'Rediscover'], ['binges', 'Binges'], ['connections', 'Connections'], ['explore', 'Explore'], ['patterns', 'Patterns'], ['friends', 'Friends'], ['ask', 'Ask']];
+// sections in reading order, like one issue: the years, the big shifts, the obsessions, then habits and the crew; Explore is the index at the back
+const NAV = [['story', 'Story'], ['eras', 'Eras'], ['binges', 'Binges'], ['rediscover', 'Rediscover'], ['connections', 'Connections'], ['patterns', 'Patterns'], ['friends', 'Friends'], ['ask', 'Ask'], ['explore', 'Explore']];
+const CONTENTS_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 5h3M9 5h12M3 12h3M9 12h12M3 19h3M9 19h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg>';
+const ASK_SVG = '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path d="M8 10h32v22H22l-9 8v-8H8z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="miter"/></svg>';
+// what each section is, a real count from this person's data, and a photo from their own music
+function contentsData() {
+  return memo('contents', () => {
+    const all = allTime(), years = storyYears(), y1 = years[years.length - 1];
+    const safe = f => { try { return f(); } catch (e) { console.error(e); return null; } };
+    const eras = safe(erasData) || [], seasons = safe(bingeData) || [];
+    const S = trackStatsAll(), cutoff = lastT() - 365 * 86400;
+    let forgotten = 0, fTop = -1; for (let t = 0; t < S.plays.length; t++) if (S.plays[t] >= 15 && S.last[t] < cutoff) { forgotten++; if (fTop < 0 || S.plays[t] > S.plays[fTop]) fTop = t; }
+    const topA = topN(all.artists.secs, 6), latestSeason = seasons.reduce((b, s) => (!b || s.k > b.k ? s : b), null);
+    const nSongs = all.tracks.secs.filter(v => v > 0).length;
+    const rows = {
+      story: { d: `One page for every year since ${years[0] || ''}`, n: years.length ? plural(years.length, 'year') : '', pics: [y1 != null && artistUrl(topN(itemStats(y1).artists.secs, 1)[0])] },
+      eras: { d: 'The stretches when one sound took over', n: eras.length ? plural(eras.length, 'era') : '', pics: [eras.length && artistUrl(eras[eras.length - 1].lead[0])] },
+      binges: { d: 'The songs you could not stop playing, season by season', n: seasons.length ? plural(seasons.length, 'season') : '', pics: [latestSeason && latestSeason.songs[0] && trackUrl(latestSeason.songs[0].t)] },
+      rediscover: { d: 'Old favorites worth playing again', n: forgotten ? `${fmtInt(forgotten)} forgotten` : '', pics: [fTop >= 0 && trackUrl(fTop)] },
+      connections: { d: 'How your artists lead to one another', n: '', pics: topA.slice(1).map(artistUrl) },
+      patterns: { d: 'When you listen, and how', n: '', pics: topA.map(artistUrl) },
+      friends: { d: 'Your music next to your friends\' music', n: '', pics: topA.slice(2).map(artistUrl) },
+      ask: { d: 'Ask anything about your listening', n: '', pics: [] },
+      explore: { d: 'Every song and artist, the index at the back', n: plural(nSongs, 'song'), pics: [albumUrl(topN(all.albums.secs, 1, j => !!albumUrl(j))[0])] },
+    };
+    const shown = new Set();
+    NAV.forEach(([r]) => { const x = rows[r]; x.pic = x.pics.find(u => u && !shown.has(u)) || null; if (x.pic) shown.add(x.pic); });
+    return rows;
+  }, false);
+}
+const plural = (n, w) => `${fmtInt(n)} ${w}${n === 1 ? '' : 's'}`;
+function contentsPic(r, x) { return x.pic ? `<img class="ct-pic" src="${esc(x.pic)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ct-pic ct-blank">${r === 'ask' ? ASK_SVG : ''}</span>`; }
+function renderContents(section) {
+  const c = contentsData();
+  $('#contentsNote').textContent = `Every play from ${monthName(P.t[0])} through ${fmtDate(lastT())}.`;
+  $('#contentsBody').innerHTML = NAV.map(([r, l], i) => { const x = c[r], n = r === 'friends' && SOCIAL ? plural(SOCIAL.people.filter(p => p.id !== PERSON.id).length, 'friend') : x.n; return `<li style="--i:${i}"><a href="#/${r}" ${r === section ? 'aria-current="page"' : ''}>${contentsPic(r, x)}<span class="ct-txt"><span class="ct-name">${l}</span><span class="ct-d">${esc(x.d)}</span></span><span class="ct-n">${esc(n)}</span></a></li>`; }).join('');
+}
+// every section ends by handing off to the next one, so the site reads in order
+function renderIssueNext(section) {
+  const el = $('#issueNext'), i = NAV.findIndex(n => n[0] === section);
+  if (!el) return;
+  if (i < 0) { el.hidden = true; el.innerHTML = ''; return; }
+  const last = i === NAV.length - 1, [r, l] = NAV[last ? 0 : i + 1];
+  let x = null; try { x = contentsData()[r]; } catch (e) { console.error(e); }
+  el.hidden = false;
+  el.innerHTML = `<a class="in-wrap" href="#/${r}"><span class="in-txt"><span class="in-name">${last ? 'Back to the start: ' : 'Next: '}${l}${ARROW_SVG}</span>${x ? `<span class="in-d">${esc(x.d)}</span>` : ''}</span>${x && x.pic ? `<img class="in-pic" src="${esc(x.pic)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</a>`;
+}
 const ALIASES = { '': 'story', overview: 'story', wrapped: 'story', library: 'explore', covers: 'explore', trends: 'patterns', habits: 'patterns', sessions: 'patterns', discovery: 'patterns', podcasts: 'patterns', onthisday: 'rediscover', binge: 'binges', timeline: 'binges', excluded: 'hidden', era: 'eras', lifecycles: 'eras', paths: 'connections', discover: 'connections' };
 // in-app history, so song and artist pages can offer a Back link to the screen you came from
 const HIST = [];
+let CUR_SECTION = 'story';
 function backLink() {
   const prev = HIST[HIST.length - 2];
   const label = !prev ? 'All songs and artists' : 'Back';
@@ -2078,8 +2176,13 @@ function route() {
   const section = { artist: 'explore', track: 'explore', hidden: 'story' }[name] || name;
   const navEl = $('#nav');
   document.querySelectorAll('#nav a').forEach(a => { const on = a.dataset.r === section; if (on && navEl.scrollWidth > navEl.clientWidth) navEl.scrollLeft = a.offsetLeft - 16; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  try { fn(args); markPlaying(); } catch (e) { console.error(e); view().innerHTML = `<section class="page-intro"><h1>This page could not be shown</h1><p>Reload the page to try again.</p><pre class="muted">${esc(e.stack || e)}</pre></section>`; }
+  try { fn(args); markPlaying(); landSheets(); } catch (e) { console.error(e); view().innerHTML = `<section class="page-intro"><h1>This page could not be shown</h1><p>Reload the page to try again.</p><pre class="muted">${esc(e.stack || e)}</pre></section>`; }
   const navName = (NAV.find(n => n[0] === section) || [0, ''])[1];
+  CUR_SECTION = section;
+  const sn = $('#sectionName'); if (sn) sn.textContent = navName;
+  const nextFor = name === section ? section : null; // song, artist and hidden pages are side trips, not chapters
+  $('#issueNext').hidden = true;
+  setTimeout(() => { if (location.hash === h || (!location.hash && h === '#/story')) renderIssueNext(nextFor); }, 60);
   document.title = `${navName ? navName + ', ' : ''}${PERSON.name} · Listening History`;
   if (!((name === 'story' || name === 'eras' || name === 'binges') && args[1] != null || (name === 'story' || name === 'eras') && args[0])) window.scrollTo(0, 0);
   view().focus({ preventScroll: true });
@@ -2097,24 +2200,74 @@ function markPlaying() {
   view().querySelectorAll('.now-playing').forEach(el => el.remove());
   if (!SP.current) return;
   view().querySelectorAll(`[data-play="${CSS.escape(SP.current)}"]`).forEach(b => {
-    const host = b.closest('.sup, .cover-row li, .portraits li, .rank-list li, .hero'); if (!host) return;
+    const host = b.closest('.sl-row, .sup, .cover-row li, .portraits li, .rank-list li, .hero'); if (!host) return;
     host.classList.add('playing');
     const tag = document.createElement('span'); tag.className = 'now-playing'; tag.textContent = 'Now playing';
-    (host.querySelector('.sup-txt, .who > div, figcaption, .meta') || host).appendChild(tag);
+    (host.querySelector('.sl-txt, .sup-txt, .who > div, figcaption, .meta') || host).appendChild(tag);
   });
+}
+
+// Up next: pressing play on a song inside a list queues the rest of that list behind it
+const QUEUE_HOST = '[data-queue], ol, ul, .spread-r, .deck';
+const idTrack = () => memo('idTrack', () => { const m = new Map(); D.lib.tracks.forEach((t, i) => { if (t[3] && !m.has(t[3])) m.set(t[3], i); }); return m; }, false);
+function queueFrom(btn) {
+  const spec = btn.dataset.play; if (!/^track:/.test(spec)) return null;
+  const host = btn.closest(QUEUE_HOST); if (!host) return null;
+  const seen = new Set(), items = [];
+  host.querySelectorAll('[data-play^="track:"]').forEach(b => {
+    const s = b.dataset.play; if (seen.has(s)) return; seen.add(s);
+    items.push({ spec: s, label: (b.getAttribute('aria-label') || '').replace(/^Play /, '').replace(/, [\d,]+ plays$/, '') });
+  });
+  if (items.length < 2) return null;
+  const named = host.closest('[data-queue]'), sec = host.closest('section, .season-col, details');
+  const h = sec && sec.querySelector('h2, h3, .slab');
+  return { items, at: Math.max(0, items.findIndex(x => x.spec === spec)), name: named ? named.dataset.queue : h ? h.textContent.trim() : '' };
+}
+function queueSong(item) {
+  const i = idTrack().get(item.spec.split(':')[1]);
+  return i != null ? `<b>${esc(D.lib.tracks[i][0])}</b> by ${esc(D.lib.artists[D.lib.tracks[i][1]])}` : `<b>${esc(item.label || 'the next song')}</b>`;
+}
+function renderQueue() {
+  const el = $('#playerNext'), q = SP.q; if (!el) return;
+  const left = q ? q.items.length - 1 - q.at : 0;
+  el.hidden = !left; document.body.classList.toggle('has-queue', !!left);
+  if (!left) { el.innerHTML = ''; return; }
+  el.title = q.name ? `From ${q.name}` : '';
+  el.innerHTML = `<span class="pn-t">Up next: ${queueSong(q.items[q.at + 1])}${left > 1 ? `<span class="pn-more">, then ${left - 1} more</span>` : ''}</span>
+    <button class="player-link pn-btn" type="button" id="playerNextBtn">Next<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M6 16h20M18 8l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="square"/></svg></button>`;
+  $('#playerNextBtn').onclick = playNext;
+}
+function playNext() {
+  const q = SP.q; if (!q || q.at >= q.items.length - 1) return;
+  if (SP.full && FULL.player && FULL.active()) { FULL.player.nextTrack().catch(() => {}); return; } // Spotify already holds the queue
+  q.at++; play(q.items[q.at].spec, q);
+}
+// the embed reports its position; when a song reaches its end, the next one in the queue starts
+function onEmbedUpdate(d) {
+  if (!d || !d.duration || !SP.q) return;
+  const e = SP.endWatch || (SP.endWatch = {});
+  if (e.spec !== SP.current) { e.spec = SP.current; e.pos = 0; e.fired = false; }
+  if (!d.isPaused && !d.isBuffering && d.position > e.pos) e.pos = d.position;
+  const ended = e.pos > 0 && (d.position >= d.duration - 400 || (d.isPaused && e.pos >= d.duration - 2500));
+  if (ended && !e.fired) { e.fired = true; setTimeout(() => { if (SP.current === e.spec) playNext(); }, 500); }
 }
 function startPlaying() { // the player fires 'ready' each time a song finishes loading
   if (!SP.wantPlay || !SP.ctl) return;
   SP.wantPlay = false; SP.ctl.play();
 }
-function play(spec) {
+function play(spec, q = null) {
   const [type, id] = spec.split(':'); if (!id) return;
-  SP.current = spec; markPlaying();
+  SP.q = q && q.items[q.at] && q.items[q.at].spec === spec ? q : null;
+  SP.current = spec; markPlaying(); renderQueue();
   const dock = $('#player');
   dock.hidden = false; document.body.classList.add('has-player');
   $('#playerOpen').href = `https://open.spotify.com/${type}/${encodeURIComponent(id)}`;
   FULL.updateButton();
-  if (FULL.active()) { FULL.play(type, id).catch(e => { toast(esc(e.message), 8000); if (!e.relogin) FULL.setOn(false); embedPlay(spec); }); return; }
+  if (FULL.active()) {
+    const rest = SP.q ? SP.q.items.slice(SP.q.at + 1, SP.q.at + 50).map(x => 'spotify:' + x.spec) : [];
+    FULL.play(type, id, rest).catch(e => { toast(esc(e.message), 8000); if (!e.relogin) FULL.setOn(false); embedPlay(spec); });
+    return;
+  }
   embedPlay(spec);
 }
 function embedPlay(spec) {
@@ -2133,6 +2286,7 @@ function embedPlay(spec) {
     SP.api.createController(mount, { uri, width: '100%', height: 80 }, ctl => {
       SP.ctl = ctl;
       ctl.addListener('ready', startPlaying);
+      ctl.addListener('playback_update', e => onEmbedUpdate(e && e.data));
     });
     return;
   }
@@ -2144,7 +2298,7 @@ function embedPlay(spec) {
   $('#playerMount').innerHTML = `<iframe title="Spotify player" src="https://open.spotify.com/embed/${type}/${encodeURIComponent(id)}?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>`;
 }
 function closePlayer() {
-  SP.wantPlay = false; SP.pending = null; SP.current = null; markPlaying();
+  SP.wantPlay = false; SP.pending = null; SP.current = null; SP.q = null; markPlaying(); renderQueue();
   if (FULL.player) FULL.player.pause().catch(() => {});
   if (SP.full) { SP.full = false; $('#playerMount').innerHTML = ''; }
   else if (SP.ctl) SP.ctl.pause(); else $('#playerMount').innerHTML = '';
@@ -2205,13 +2359,16 @@ const FULL = {
     const im = t.album && t.album.images && t.album.images[0], art = $('#fpArt');
     if (im && art && art.dataset.src !== im.url) { art.dataset.src = im.url; art.outerHTML = `<img class="art fp-art" id="fpArt" data-src="${esc(im.url)}" src="${esc(im.url)}" alt="">`; }
     $('#fpT').textContent = t.name; $('#fpA').textContent = t.artists.map(a => a.name).join(', ');
+    // Spotify moves through the queue on its own; follow it so the page and the Up next line stay in step
+    const spec = 'track:' + ((t.linked_from && t.linked_from.id) || t.id);
+    if (SP.q && spec !== SP.current) { const k = SP.q.items.findIndex(x => x.spec === spec); if (k >= 0) { SP.q.at = k; SP.current = spec; markPlaying(); renderQueue(); } }
     const b = $('#fpToggle'); b.innerHTML = st.paused ? PLAY_SVG : PAUSE_SVG; b.setAttribute('aria-label', st.paused ? 'Play' : 'Pause');
   },
-  async play(type, id) {
+  async play(type, id, rest = []) {
     FULL.mount();
     if (FULL.player) FULL.player.activateElement();
     const device = await FULL.start();
-    const uri = `spotify:${type}:${id}`, body = type === 'track' || type === 'episode' ? { uris: [uri] } : { context_uri: uri };
+    const uri = `spotify:${type}:${id}`, body = type === 'track' || type === 'episode' ? { uris: [uri, ...rest] } : { context_uri: uri };
     const go = () => spotify.api(`/me/player/play?device_id=${encodeURIComponent(device)}`, body, 'PUT');
     try { await go(); }
     catch (e) {
@@ -2222,8 +2379,8 @@ const FULL = {
     }
   },
   async toggle() {
-    if (FULL.active()) { FULL.setOn(false); if (SP.current) play(SP.current); return; }
-    if (spotify.hasScope('streaming') && await spotify.access()) { FULL.setOn(true); if (SP.current) play(SP.current); return; }
+    if (FULL.active()) { FULL.setOn(false); if (SP.current) play(SP.current, SP.q); return; }
+    if (spotify.hasScope('streaming') && await spotify.access()) { FULL.setOn(true); if (SP.current) play(SP.current, SP.q); return; }
     spotify.login({ fullplay: true });
   },
 };
@@ -2315,7 +2472,12 @@ async function unlockAndLoad() {
 async function init() {
   if (!(await unlockAndLoad())) return;
   F.year = 'all';
-  $('#nav').innerHTML = NAV.map(([r, l]) => `<a href="#/${r}" data-r="${r}">${l}</a>`).join('');
+  $('#nav').innerHTML = `<button id="contentsBtn" class="contents-btn" type="button" aria-haspopup="dialog" aria-controls="contents">${CONTENTS_SVG}<span>Contents</span></button><span id="sectionName" class="section-name"></span>` + NAV.map(([r, l]) => `<a href="#/${r}" data-r="${r}">${l}</a>`).join('');
+  const ct = $('#contents');
+  $('#contentsBtn').onclick = () => { try { renderContents(CUR_SECTION); } catch (e) { console.error(e); } ct.showModal(); };
+  $('#contentsClose').onclick = () => ct.close();
+  ct.addEventListener('click', e => { if (e.target.closest('#contentsBody a')) { ct.close(); return; } if (e.target !== ct) return; const r = ct.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) ct.close(); });
+  ct.addEventListener('close', () => $('#contentsBtn').focus({ preventScroll: true }));
   updateFilterBtn(); renderFilters();
   const fb = $('#filtersBtn'), panel = $('#filters');
   fb.onclick = () => { panel.showModal(); };
@@ -2334,7 +2496,7 @@ async function init() {
   });
   document.addEventListener('click', e => {
     if (!e.target.closest('.search')) closeSearch();
-    const pb = e.target.closest('[data-play]'); if (pb) { e.preventDefault(); play(pb.dataset.play); }
+    const pb = e.target.closest('[data-play]'); if (pb) { e.preventDefault(); play(pb.dataset.play, queueFrom(pb)); }
     const mb = e.target.closest('[data-mix-act]'); if (mb) { e.preventDefault(); mixAction(mb); }
     const bk = e.target.closest('[data-back]'); if (bk) { e.preventDefault(); history.back(); }
     if (e.target.closest('#searchResults a')) { s.value = ''; closeSearch(); }

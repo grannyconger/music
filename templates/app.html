@@ -56,10 +56,23 @@
       <div id="filtersBody"></div>
     </div>
   </dialog>
+  <dialog id="contents" class="filters contents" aria-labelledby="contentsTitle">
+    <div class="filters-inner">
+      <div class="filters-head">
+        <div><h2 id="contentsTitle">Contents</h2><p id="contentsNote" class="muted"></p></div>
+        <button id="contentsClose" class="btn icon filters-x" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg>
+        </button>
+      </div>
+      <ol id="contentsBody" class="ct-list"></ol>
+    </div>
+  </dialog>
   <main id="view" tabindex="-1"><p class="loading">Opening {{NAME_POSSESSIVE}} listening history</p></main>
+  <nav id="issueNext" class="issue-next" aria-label="Next in this issue" hidden></nav>
   <div id="tip" class="tip" role="tooltip" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <aside id="player" class="player" hidden aria-label="Player">
+    <div id="playerNext" class="player-next" hidden></div>
     <div id="playerMount" class="player-mount"></div>
     <div class="player-side">
       <a id="playerOpen" class="player-link" href="https://open.spotify.com/" target="_blank" rel="noopener">Open in Spotify</a>

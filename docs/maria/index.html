@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap">
-  <link rel="stylesheet" href="../styles.css?v=1ff0a9b3f1">
+  <link rel="stylesheet" href="../styles.css?v=047892fd12">
   <script>
     try { const t = localStorage.getItem('lh-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
     window.PERSON = {"id": "maria", "name": "Maria"};
@@ -55,10 +55,23 @@
       <div id="filtersBody"></div>
     </div>
   </dialog>
+  <dialog id="contents" class="filters contents" aria-labelledby="contentsTitle">
+    <div class="filters-inner">
+      <div class="filters-head">
+        <div><h2 id="contentsTitle">Contents</h2><p id="contentsNote" class="muted"></p></div>
+        <button id="contentsClose" class="btn icon filters-x" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg>
+        </button>
+      </div>
+      <ol id="contentsBody" class="ct-list"></ol>
+    </div>
+  </dialog>
   <main id="view" tabindex="-1"><p class="loading">Opening Maria's listening history</p></main>
+  <nav id="issueNext" class="issue-next" aria-label="Next in this issue" hidden></nav>
   <div id="tip" class="tip" role="tooltip" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <aside id="player" class="player" hidden aria-label="Player">
+    <div id="playerNext" class="player-next" hidden></div>
     <div id="playerMount" class="player-mount"></div>
     <div class="player-side">
       <a id="playerOpen" class="player-link" href="https://open.spotify.com/" target="_blank" rel="noopener">Open in Spotify</a>
@@ -69,8 +82,8 @@
     </button>
   </aside>
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
-  <script src="../lock.js?v=1ff0a9b3f1"></script>
-  <script src="../app.js?v=1ff0a9b3f1"></script>
+  <script src="../lock.js?v=047892fd12"></script>
+  <script src="../app.js?v=047892fd12"></script>
   <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 </body>
 </html>
